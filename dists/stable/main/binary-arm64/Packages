@@ -1,5 +1,5 @@
 Package: gzippy
-Version: 1.0.1-1
+Version: 1.0.2-1
 Architecture: arm64
 Maintainer: Jack Danger <github@jackdanger.com>
 Installed-Size: 1909
@@ -7,11 +7,11 @@ Depends: libc6 (>= 2.38), libgcc-s1 (>= 4.2)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy_1.0.1-1_arm64.deb
-Size: 758742
-SHA256: 5702beb54b432a941d8b4e3c1990d7d2602c2f11a2d76b73355b9bf1aaa0fd71
-SHA1: dded2501642569d761b408f38a28bae32e0a712c
-MD5sum: 1aff2844d055acbbacbd8ab144c1d08f
+Filename: pool/main/g/gzippy/gzippy_1.0.2-1_arm64.deb
+Size: 759940
+SHA256: 53359640955191ffee1bbd6d4f8467a9d48cb9c9b219f2eae6f4491a86495ea5
+SHA1: e62e5a300594d8816f8c14c978195606c5a6dd4f
+MD5sum: 08c95445a0a5aae7fac88a776f8c4849
 Description: The fastest parallel gzip
  Gzippy is a high-performance parallel gzip implementation written in Rust.
  It beats gzip and pigz by leveraging multiple CPU cores, SIMD instructions,
@@ -27,19 +27,19 @@ Description: The fastest parallel gzip
 
 Package: gzippy-replace-gzip
 Source: gzippy
-Version: 1.0.1-1
+Version: 1.0.2-1
 Architecture: all
 Maintainer: Jack Danger <github@jackdanger.com>
 Installed-Size: 9
-Depends: gzippy (>= 1.0.1-1)
+Depends: gzippy (>= 1.0.2-1)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.0.1-1_all.deb
-Size: 2660
-SHA256: 5d5cb137bdec6d2207a5a3269c8a2f27bf87dde9ae611a11709bb865c885881c
-SHA1: c22cb6c579ec49c070b58d4e21aac8cfb02013ec
-MD5sum: e625f083b7222565a5616e571c359b51
+Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.0.2-1_all.deb
+Size: 2658
+SHA256: 0ee32dc10beceda28e41dee600d619443d90b99ece783074ec802af427d1dda5
+SHA1: b4da2c5296e8939de2a102a5956dba90429c8145
+MD5sum: 1b76d247742070c9eab8e60075cd100d
 Description: Transitional package — gzippy now replaces gzip automatically
  This is a no-op transitional package. As of gzippy 0.1.6, installing the
  gzippy package automatically diverts /usr/bin/gzip, /usr/bin/gunzip, and

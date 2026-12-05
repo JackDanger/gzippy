@@ -1,28 +1,28 @@
 Origin: gzippy
 Label: gzippy
 Codename: stable
-Date: Sun, 22 Nov 2026 04:08:09 UTC
+Date: Sat, 05 Dec 2026 04:28:55 UTC
 Architectures: amd64 arm64
 Components: main
 Description: gzippy apt repository
 MD5Sum:
- 7a480eac5168b207c9cca85adcdf1856 1809 main/binary-amd64/Packages
- 18a47bc27a9110064a05dfbd80b1e307 958 main/binary-amd64/Packages.gz
+ 83e0051e91ad11f634c679be48001982 1809 main/binary-amd64/Packages
+ 7aa61a7fba8658909248b376185c182b 952 main/binary-amd64/Packages.gz
  d1bf88a87b781dfb4af5cb585b2a5e4d 100 main/binary-amd64/Release
- 99d4d810ce98c99dab713d4a856f468a 1809 main/binary-arm64/Packages
- a32e97543dccb8ffe9cae5b927b9e366 955 main/binary-arm64/Packages.gz
+ 77605d947c43a5a6b23e7c0f49a7df41 1809 main/binary-arm64/Packages
+ 6efc7d3180e7c9bfc07b96e7a734d608 953 main/binary-arm64/Packages.gz
  68be66fc4c4f1fdd5b48c51d33231e62 100 main/binary-arm64/Release
 SHA1:
- 7e555111b1f7d956c8db835f06a2d44a91ed4fcb 1809 main/binary-amd64/Packages
- b983e72d3260f3210c604f5906cbdb4e0f1bb06b 958 main/binary-amd64/Packages.gz
+ 98db7ab54fe76c61c38c24977f08108aa8955bdb 1809 main/binary-amd64/Packages
+ 46554f4964bfd0cf393809e3d09200ec5b0a223c 952 main/binary-amd64/Packages.gz
  f033482ce54250324f07a74ea284f3bc7d403fe6 100 main/binary-amd64/Release
- 89520fb6bf6d5445cfa5c009f257deca5c50913d 1809 main/binary-arm64/Packages
- e2cdce354e2835c67f1ad551384ce50abf5c72e3 955 main/binary-arm64/Packages.gz
+ 3812c6564e6af66c9e7a9803d850d0eab4dc116a 1809 main/binary-arm64/Packages
+ f4dbae7862e84a55bd915da25803a6acf94899f8 953 main/binary-arm64/Packages.gz
  46a42f89d6a3827d034f5f2c7e879e02de582d47 100 main/binary-arm64/Release
 SHA256:
- 1bbbb86fd073bf2c15b5b7a10306a6d002c8925fee62f562897ca21529d3b4fd 1809 main/binary-amd64/Packages
- d78a171aa04a3300624e097b4925d6460f5d4e5c33640f63a456ca7b0e3a9d27 958 main/binary-amd64/Packages.gz
+ cc7efae47d12e479fdfc2aeaea961746b948134033dec469da4b25150e77c598 1809 main/binary-amd64/Packages
+ 190505b967f693807052868c4e29be3bda0ee88cc25ee1bfd3878d7c8efd8223 952 main/binary-amd64/Packages.gz
  319041dd1d2b783ab334498a7d40d9384ec7b5d261c73696333a3e2bcc3888b3 100 main/binary-amd64/Release
- 14adad2f15ec5fde843517281583fc48c16188e259b2606c5bff023c7734330d 1809 main/binary-arm64/Packages
- 0e10c2a759383a21845aaae49be7aaf742dae0a162aff1cf8a5d731b1047ae03 955 main/binary-arm64/Packages.gz
+ 94ed55d586cab87944d172c9365457e6cbee65c246f33483210c9bb76c9fa4a1 1809 main/binary-arm64/Packages
+ 040586fb7aefac3ef7bfbeb3df1011b49d5d17983bb5df7df19aa7e55e8b23d7 953 main/binary-arm64/Packages.gz
  ed9ad03ca0dc35e30b68b73402cdf73561f5fb246a4608675e5abdb9d1a50336 100 main/binary-arm64/Release
