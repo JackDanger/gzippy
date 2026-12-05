@@ -9,6 +9,8 @@ pub mod bgzf;
 pub mod block_walker;
 pub mod combined_lut;
 pub mod deflate64;
+#[cfg(test)]
+mod deflate64_reference;
 pub mod format;
 pub mod index;
 pub mod inflate;

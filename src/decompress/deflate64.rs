@@ -4,6 +4,33 @@
 /// - 64 KB (65536-byte) sliding window instead of 32 KB
 /// - Length code 285: 16 extra bits, base = 3  (max length 65538)
 /// - Distance codes 30-31: 14 extra bits each  (max distance 65536)
+///
+/// # Shape (2026-12-05, `docs/board/deflate64-decode-wall-2026-12-05.md`)
+///
+/// Table-driven, output-is-the-window decoder. The previous decoder (kept as
+/// the test-only differential oracle in `deflate64_reference.rs`) was a
+/// puff.c-style canonical walk: one `read_bit()` (with its own refill branch)
+/// per code bit, up to 15 iterations per symbol, a separate 64 KiB ring buffer
+/// written byte-by-byte with `% WINDOW`, and a `write_all` per match. 7-Zip's
+/// `DeflateDecoder.cpp` (the rival in 7zippy's census) instead does a
+/// table-major lookup (`kNumTableBits = 9` direct table, then a short
+/// length-sorted limit walk) and copies matches inside an LZ out-window.
+/// This file takes that shape, libdeflate-flavoured:
+///
+/// * 64-bit bit buffer, branchless 8-byte refill (`bitcount |= 56`), byte-wise
+///   zero-padded refill only in the last 8 input bytes.
+/// * Two-level LSB-first lookup tables (10-bit litlen / 8-bit dist primary,
+///   one subtable level for longer codes), one table load per symbol in the
+///   common case; tables are reused across blocks (no per-block allocation).
+/// * Decode straight into the output buffer, which IS the window — no ring,
+///   no modulo, no second copy. Matches copy 16/8 bytes at a time, with a
+///   memset for distance 1. The writer surface keeps the last 64 KiB and
+///   flushes in ~1 MiB slabs.
+///
+/// Malformed-input contract: every non-conforming stream is an `Err`, never a
+/// panic. Over-subscribed Huffman codes are rejected at table build (the old
+/// walk silently decoded garbage from them); incomplete codes are allowed and
+/// a code word that lands in a hole is an `Err` when it is used.
 use crate::error::{GzippyError, GzippyResult};
 use std::io::Write;
 use std::sync::OnceLock;
@@ -13,6 +40,12 @@ use std::sync::OnceLock;
 // ---------------------------------------------------------------------------
 
 const WINDOW: usize = 65536;
+/// Longest match: length code 285 = base 3 + 16 extra bits.
+const MAX_MATCH: usize = 65538;
+/// Spare capacity the hot loop may scribble into past `len` (wide copies).
+const SLACK: usize = MAX_MATCH + 64;
+/// Writer surface: flush once this much output is buffered beyond the window.
+const FLUSH_SLAB: usize = 1 << 20;
 
 // Length base values for codes 257..=285. Code 257 → index 0.
 // Code 285 gets base=3 with 16 extra bits (Deflate64 extension).
@@ -62,52 +95,38 @@ const CL_ORDER: [usize; 19] = [
 ];
 
 // ---------------------------------------------------------------------------
-// Fixed Huffman tables — built once, reused across all fixed blocks.
+// Huffman lookup tables
 // ---------------------------------------------------------------------------
+//
+// Entry (u32):
+//   direct    : (sym << 16) | len                 — len = full code length
+//   subtable  : (offset << 16) | SUB | (sb << 8)  — sb = subtable index bits
+// A hole in an incomplete code decodes as `HOLE_SYM`, which every caller's
+// range check already rejects (litlen idx >= 29, dist code >= 32, CL sym > 18).
 
-fn fixed_lit_lengths() -> [u8; 288] {
-    let mut lens = [0u8; 288];
-    lens[..=143].fill(8);
-    lens[144..=255].fill(9);
-    lens[256..=279].fill(7);
-    lens[280..=287].fill(8);
-    lens
-}
+const SUB: u32 = 0x8000;
+const HOLE_SYM: u32 = 0xFFFF;
+const HOLE: u32 = (HOLE_SYM << 16) | 1;
 
-fn fixed_dist_lengths() -> [u8; 32] {
-    [5u8; 32]
-}
-
-static FIXED_LIT: OnceLock<HuffTable> = OnceLock::new();
-static FIXED_DIST: OnceLock<HuffTable> = OnceLock::new();
-
-fn fixed_lit_table() -> &'static HuffTable {
-    FIXED_LIT.get_or_init(|| {
-        HuffTable::build(&fixed_lit_lengths()).expect("fixed lit table is always valid")
-    })
-}
-
-fn fixed_dist_table() -> &'static HuffTable {
-    FIXED_DIST.get_or_init(|| {
-        HuffTable::build(&fixed_dist_lengths()).expect("fixed dist table is always valid")
-    })
-}
-
-// ---------------------------------------------------------------------------
-// Huffman decoder — canonical codes, max 15-bit code lengths.
-// ---------------------------------------------------------------------------
+const LIT_BITS: u32 = 10;
+const DIST_BITS: u32 = 8;
+const CL_BITS: u32 = 7;
 
 struct HuffTable {
-    counts: [u16; 16], // how many codes have each bit-length
-    symbols: Vec<u16>, // symbols sorted by (length, code value)
+    bits: u32,
+    entries: Vec<u32>,
 }
 
-// SAFETY: HuffTable contains only [u16;16] and Vec<u16>, both Send+Sync.
-unsafe impl Send for HuffTable {}
-unsafe impl Sync for HuffTable {}
-
 impl HuffTable {
-    fn build(lengths: &[u8]) -> GzippyResult<Self> {
+    fn new(bits: u32) -> Self {
+        Self {
+            bits,
+            entries: Vec::new(),
+        }
+    }
+
+    /// Build the lookup table for canonical code `lengths` (0 = unused).
+    fn build(&mut self, lengths: &[u8]) -> GzippyResult<()> {
         let mut counts = [0u16; 16];
         for &l in lengths {
             if l > 15 {
@@ -115,52 +134,131 @@ impl HuffTable {
             }
             counts[l as usize] += 1;
         }
-        // Symbols sorted: first by length, then by symbol value.
-        let mut symbols: Vec<u16> = (0..lengths.len() as u16)
-            .filter(|&s| lengths[s as usize] != 0)
-            .collect();
-        symbols.sort_by_key(|&s| (lengths[s as usize], s));
-        Ok(Self { counts, symbols })
+        counts[0] = 0;
+        // Reject over-subscribed codes (Kraft sum > 1).
+        let mut left: i32 = 1;
+        for &c in &counts[1..] {
+            left = (left << 1) - c as i32;
+            if left < 0 {
+                return Err(GzippyError::decompression(
+                    "deflate64: over-subscribed Huffman code",
+                ));
+            }
+        }
+        // First canonical code per length.
+        let mut next = [0u32; 16];
+        let mut code = 0u32;
+        for len in 1..16 {
+            code = (code + counts[len - 1] as u32) << 1;
+            next[len] = code;
+        }
+
+        let p = self.bits;
+        let psize = 1usize << p;
+        let pmask = (psize - 1) as u32;
+        // Pass 1: subtable widths per primary prefix.
+        let mut sub_bits = [0u8; 1 << LIT_BITS];
+        let mut nxt = next;
+        let mut codes = [(0u32, 0u8); 288];
+        for (sym, &l) in lengths.iter().enumerate() {
+            if l == 0 {
+                continue;
+            }
+            let c = nxt[l as usize];
+            nxt[l as usize] += 1;
+            let rev = (c as u16).reverse_bits() as u32 >> (16 - l as u32);
+            codes[sym] = (rev, l);
+            if l as u32 > p {
+                let pre = (rev & pmask) as usize;
+                sub_bits[pre] = sub_bits[pre].max(l - p as u8);
+            }
+        }
+        // Lay out: primary, then subtables in prefix order.
+        self.entries.clear();
+        self.entries.resize(psize, HOLE);
+        let mut sub_off = [0u32; 1 << LIT_BITS];
+        for pre in 0..psize {
+            let sb = sub_bits[pre] as u32;
+            if sb != 0 {
+                let off = self.entries.len() as u32;
+                sub_off[pre] = off;
+                self.entries[pre] = (off << 16) | SUB | (sb << 8);
+                self.entries.resize(off as usize + (1usize << sb), HOLE);
+            }
+        }
+        // Pass 2: fill.
+        for (sym, &(rev, l)) in codes[..lengths.len()].iter().enumerate() {
+            if l == 0 {
+                continue;
+            }
+            let l = l as u32;
+            let e = ((sym as u32) << 16) | l;
+            if l <= p {
+                let mut i = rev as usize;
+                while i < psize {
+                    self.entries[i] = e;
+                    i += 1 << l;
+                }
+            } else {
+                let pre = (rev & pmask) as usize;
+                let sb = sub_bits[pre] as u32;
+                let base = sub_off[pre] as usize;
+                let mut i = (rev >> p) as usize;
+                let step = 1usize << (l - p);
+                while i < (1usize << sb) {
+                    self.entries[base + i] = e;
+                    i += step;
+                }
+            }
+        }
+        Ok(())
     }
 
-    /// Decode one symbol from the bit-reader (DEFLATE LSB-first order).
-    ///
-    /// Uses the puff.c canonical decode algorithm. `code`, `first`, and
-    /// `index` are signed so that `code - count` can go negative when
-    /// code < count — matching the C `int` arithmetic puff.c relies on.
-    /// A bounds check guards against panics on malformed/oversubscribed trees.
+    /// Look up the entry for the low bits of `buf` (caller guarantees >= 15
+    /// valid bits). Returns a direct entry.
     #[inline(always)]
-    fn decode(&self, br: &mut BitReader) -> GzippyResult<u16> {
-        let mut code: i32 = 0;
-        let mut first: i32 = 0;
-        let mut index: i32 = 0;
-
-        for bits in 1u8..=15 {
-            code |= br.read_bit()? as i32;
-            let count = self.counts[bits as usize] as i32;
-            if code - count < first {
-                let sym_idx = (index + (code - first)) as usize;
-                return self.symbols.get(sym_idx).copied().ok_or_else(|| {
-                    GzippyError::decompression("deflate64: Huffman tree index out of bounds")
-                });
-            }
-            index += count;
-            first = (first + count) << 1;
-            code <<= 1;
+    fn lookup(&self, buf: u64) -> u32 {
+        let pmask = (1u64 << self.bits) - 1;
+        // Indices are masked into the laid-out range; the bounds checks stay.
+        let e = self.entries[(buf & pmask) as usize];
+        if e & SUB == 0 {
+            return e;
         }
-        Err(GzippyError::decompression("deflate64: bad Huffman code"))
+        let sb = (e >> 8) & 0x7F;
+        let idx = (e >> 16) as usize + ((buf >> self.bits) & ((1u64 << sb) - 1)) as usize;
+        self.entries[idx]
     }
 }
 
+fn fixed_tables() -> &'static (HuffTable, HuffTable) {
+    static FIXED: OnceLock<(HuffTable, HuffTable)> = OnceLock::new();
+    FIXED.get_or_init(|| {
+        let mut lens = [0u8; 288];
+        lens[..=143].fill(8);
+        lens[144..=255].fill(9);
+        lens[256..=279].fill(7);
+        lens[280..=287].fill(8);
+        let mut lit = HuffTable::new(LIT_BITS);
+        lit.build(&lens).expect("fixed lit table is always valid");
+        let mut dist = HuffTable::new(DIST_BITS);
+        dist.build(&[5u8; 32])
+            .expect("fixed dist table is always valid");
+        (lit, dist)
+    })
+}
+
 // ---------------------------------------------------------------------------
-// Bit reader — LSB-first, as required by DEFLATE.
+// Bit reader — LSB-first, 64-bit buffer.
 // ---------------------------------------------------------------------------
 
 struct BitReader<'a> {
     src: &'a [u8],
     pos: usize,
     buf: u64,
-    avail: u8,
+    /// Valid bits in `buf` (counts virtual zero padding past the end).
+    cnt: u32,
+    /// Virtual zero bytes appended past the end of `src`.
+    overrun: u32,
 }
 
 impl<'a> BitReader<'a> {
@@ -169,80 +267,133 @@ impl<'a> BitReader<'a> {
             src,
             pos: 0,
             buf: 0,
-            avail: 0,
+            cnt: 0,
+            overrun: 0,
         }
     }
 
+    /// Ensure `cnt >= 56`. Past the end of input, zero bytes are appended
+    /// virtually; consuming any of them is reported as truncation by
+    /// [`Self::check`] (called at every refill and at end of stream).
     #[inline(always)]
-    fn read_bit(&mut self) -> GzippyResult<u8> {
-        if self.avail == 0 {
-            self.refill()?;
-        }
-        let b = (self.buf & 1) as u8;
-        self.buf >>= 1;
-        self.avail -= 1;
-        Ok(b)
-    }
-
-    #[inline(always)]
-    fn read_bits(&mut self, n: u8) -> GzippyResult<u32> {
-        while self.avail < n {
-            self.refill()?;
-        }
-        let v = (self.buf & ((1u64 << n) - 1)) as u32;
-        self.buf >>= n;
-        self.avail -= n;
-        Ok(v)
-    }
-
-    /// Align to the next byte boundary and read LEN/NLEN for a stored block.
-    fn read_u16_pair(&mut self) -> GzippyResult<(u16, u16)> {
-        // Discard any partial-byte bits.
-        let partial = self.avail % 8;
-        if partial != 0 {
-            self.buf >>= partial;
-            self.avail -= partial;
-        }
-        // Rewind src cursor by however many full bytes are still buffered
-        // so we read LEN/NLEN from the correct position.
-        let buffered_bytes = (self.avail / 8) as usize;
-        self.pos -= buffered_bytes;
-        self.buf = 0;
-        self.avail = 0;
-
-        if self.pos + 4 > self.src.len() {
-            return Err(GzippyError::decompression(
-                "deflate64: truncated stored block header",
-            ));
-        }
-        let len = u16::from_le_bytes([self.src[self.pos], self.src[self.pos + 1]]);
-        let nlen = u16::from_le_bytes([self.src[self.pos + 2], self.src[self.pos + 3]]);
-        self.pos += 4;
-        Ok((len, nlen))
-    }
-
-    fn read_bytes(&mut self, n: usize) -> GzippyResult<&'a [u8]> {
-        if self.pos + n > self.src.len() {
-            return Err(GzippyError::decompression(
-                "deflate64: truncated stored block",
-            ));
-        }
-        let slice = &self.src[self.pos..self.pos + n];
-        self.pos += n;
-        Ok(slice)
-    }
-
-    #[inline]
     fn refill(&mut self) -> GzippyResult<()> {
-        if self.pos >= self.src.len() {
+        if self.pos + 8 <= self.src.len() {
+            let w = u64::from_le_bytes(self.src[self.pos..self.pos + 8].try_into().unwrap());
+            self.buf |= w << self.cnt;
+            self.pos += ((63 - self.cnt) >> 3) as usize;
+            self.cnt |= 56;
+            Ok(())
+        } else {
+            self.refill_slow()
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn refill_slow(&mut self) -> GzippyResult<()> {
+        self.check()?;
+        while self.cnt <= 56 {
+            if self.pos < self.src.len() {
+                self.buf |= (self.src[self.pos] as u64) << self.cnt;
+                self.pos += 1;
+            } else {
+                self.overrun += 1;
+            }
+            self.cnt += 8;
+        }
+        Ok(())
+    }
+
+    /// Err if any virtual padding bit has been consumed.
+    #[inline]
+    fn check(&self) -> GzippyResult<()> {
+        if self.overrun * 8 > self.cnt {
             return Err(GzippyError::decompression(
                 "deflate64: unexpected end of input",
             ));
         }
-        self.buf |= (self.src[self.pos] as u64) << self.avail;
-        self.pos += 1;
-        self.avail += 8;
         Ok(())
+    }
+
+    #[inline(always)]
+    fn consume(&mut self, n: u32) {
+        self.buf >>= n;
+        self.cnt -= n;
+    }
+
+    /// Read `n <= 32` bits (requires cnt >= n; callers refill first).
+    #[inline(always)]
+    fn take(&mut self, n: u32) -> u32 {
+        let v = (self.buf & ((1u64 << n) - 1)) as u32;
+        self.consume(n);
+        v
+    }
+
+    fn read_bits(&mut self, n: u32) -> GzippyResult<u32> {
+        if self.cnt < n {
+            self.refill()?;
+        }
+        Ok(self.take(n))
+    }
+
+    /// Align to a byte boundary and hand back the byte cursor (bit buffer
+    /// emptied). Used for stored blocks.
+    fn align_to_byte(&mut self) -> GzippyResult<usize> {
+        self.check()?;
+        self.consume(self.cnt & 7);
+        let buffered = (self.cnt / 8) as usize;
+        let real_buffered = buffered - self.overrun as usize; // check() ⇒ >= 0
+        self.pos -= real_buffered;
+        self.buf = 0;
+        self.cnt = 0;
+        self.overrun = 0;
+        Ok(self.pos)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Output sink: the output buffer is the window.
+// ---------------------------------------------------------------------------
+
+struct Out<'w> {
+    buf: Vec<u8>,
+    /// Bytes already handed to the writer and drained from `buf`.
+    flushed: u64,
+    writer: Option<&'w mut dyn Write>,
+}
+
+impl Out<'_> {
+    /// Called when `buf.len() > limit()`: flush (writer) or grow (Vec), so that
+    /// afterwards at least SLACK bytes of spare capacity exist.
+    #[cold]
+    #[inline(never)]
+    fn make_room(&mut self) -> GzippyResult<()> {
+        if let Some(w) = self.writer.as_mut() {
+            let len = self.buf.len();
+            if len > WINDOW {
+                let n = len - WINDOW;
+                w.write_all(&self.buf[..n])?;
+                self.buf.copy_within(n.., 0);
+                self.buf.truncate(WINDOW);
+                self.flushed += n as u64;
+            }
+        }
+        if self.buf.capacity() - self.buf.len() < SLACK {
+            let extra = SLACK.max(self.buf.len());
+            self.buf.reserve(extra);
+        }
+        Ok(())
+    }
+
+    /// Length at or below which the hot loop needs no `make_room`.
+    #[inline(always)]
+    fn limit(&self) -> usize {
+        let cap_lim = self.buf.capacity() - SLACK;
+        if self.writer.is_some() {
+            cap_lim.min(WINDOW + FLUSH_SLAB)
+        } else {
+            cap_lim
+        }
     }
 }
 
@@ -250,68 +401,53 @@ impl<'a> BitReader<'a> {
 // Main decoder
 // ---------------------------------------------------------------------------
 
-/// Decompress a raw Deflate64 stream into `out`.
-/// Returns the number of decompressed bytes written.
-#[allow(dead_code)] // called from lib.rs; unused in the binary
-pub fn decompress_deflate64_to_writer<W: Write>(data: &[u8], out: &mut W) -> GzippyResult<u64> {
+fn inflate(data: &[u8], out: &mut Out<'_>) -> GzippyResult<()> {
     let mut br = BitReader::new(data);
-    let mut window = vec![0u8; WINDOW];
-    let mut wpos: usize = 0;
-    // Bytes actually written into the window (saturates at WINDOW).
-    // Used to reject back-references that predate the start of output.
-    let mut filled: usize = 0;
-    let mut total: u64 = 0;
-    // Reusable scratch buffer — amortises allocation across all blocks.
-    let mut flush_buf: Vec<u8> = Vec::with_capacity(65538);
+    let mut lit = HuffTable::new(LIT_BITS);
+    let mut dist = HuffTable::new(DIST_BITS);
+    let mut cl = HuffTable::new(CL_BITS);
+    out.make_room()?;
 
     loop {
-        let bfinal = br.read_bit()?;
-        let btype = br.read_bits(2)?;
+        br.refill()?;
+        let bfinal = br.take(1);
+        let btype = br.take(2);
 
         match btype {
             0b00 => {
-                // Stored block
-                let (len, nlen) = br.read_u16_pair()?;
+                let p = br.align_to_byte()?;
+                if p + 4 > data.len() {
+                    return Err(GzippyError::decompression(
+                        "deflate64: truncated stored block header",
+                    ));
+                }
+                let len = u16::from_le_bytes([data[p], data[p + 1]]);
+                let nlen = u16::from_le_bytes([data[p + 2], data[p + 3]]);
                 if len != !nlen {
                     return Err(GzippyError::decompression(
                         "deflate64: stored block LEN/NLEN mismatch",
                     ));
                 }
-                let bytes = br.read_bytes(len as usize)?;
-                out.write_all(bytes)?;
-                for &b in bytes {
-                    window[wpos] = b;
-                    wpos = (wpos + 1) % WINDOW;
+                let start = p + 4;
+                let end = start + len as usize;
+                if end > data.len() {
+                    return Err(GzippyError::decompression(
+                        "deflate64: truncated stored block",
+                    ));
                 }
-                filled = (filled + len as usize).min(WINDOW);
-                total += len as u64;
+                out.buf.extend_from_slice(&data[start..end]);
+                br.pos = end;
+                if out.buf.len() > out.limit() {
+                    out.make_room()?;
+                }
             }
             0b01 => {
-                // Fixed Huffman — tables are built once and cached.
-                total += decode_block(
-                    fixed_lit_table(),
-                    fixed_dist_table(),
-                    &mut br,
-                    &mut window,
-                    &mut wpos,
-                    &mut filled,
-                    out,
-                    &mut flush_buf,
-                )?;
+                let (l, d) = fixed_tables();
+                decode_block(l, d, &mut br, out)?;
             }
             0b10 => {
-                // Dynamic Huffman
-                let (lit_table, dist_table) = read_dynamic_tables(&mut br)?;
-                total += decode_block(
-                    &lit_table,
-                    &dist_table,
-                    &mut br,
-                    &mut window,
-                    &mut wpos,
-                    &mut filled,
-                    out,
-                    &mut flush_buf,
-                )?;
+                read_dynamic_tables(&mut br, &mut cl, &mut lit, &mut dist)?;
+                decode_block(&lit, &dist, &mut br, out)?;
             }
             _ => {
                 return Err(GzippyError::decompression("deflate64: reserved block type"));
@@ -322,199 +458,209 @@ pub fn decompress_deflate64_to_writer<W: Write>(data: &[u8], out: &mut W) -> Gzi
             break;
         }
     }
+    br.check()
+}
 
-    out.flush()?;
-    Ok(total)
+/// Decompress a raw Deflate64 stream into `out`.
+/// Returns the number of decompressed bytes written.
+#[allow(dead_code)] // called from lib.rs; unused in the binary
+pub fn decompress_deflate64_to_writer<W: Write>(data: &[u8], out: &mut W) -> GzippyResult<u64> {
+    let mut o = Out {
+        buf: Vec::with_capacity(WINDOW + FLUSH_SLAB + SLACK),
+        flushed: 0,
+        writer: Some(out),
+    };
+    let res = inflate(data, &mut o);
+    // Match the previous decoder: bytes decoded before an error still reach
+    // the writer (it streamed per match).
+    let w = o.writer.take().unwrap();
+    w.write_all(&o.buf)?;
+    res?;
+    w.flush()?;
+    Ok(o.flushed + o.buf.len() as u64)
 }
 
 /// Decompress a raw Deflate64 stream, returning an owned `Vec<u8>`.
 #[allow(dead_code)] // called from lib.rs; unused in the binary
 pub fn decompress_deflate64(data: &[u8]) -> GzippyResult<Vec<u8>> {
-    let mut out = Vec::with_capacity(data.len().saturating_mul(4).max(4096));
-    decompress_deflate64_to_writer(data, &mut out)?;
-    Ok(out)
+    let mut o = Out {
+        buf: Vec::with_capacity(data.len().saturating_mul(4).max(4096) + SLACK),
+        flushed: 0,
+        writer: None,
+    };
+    inflate(data, &mut o)?;
+    Ok(o.buf)
 }
 
 // ---------------------------------------------------------------------------
 // Block decoder (shared by fixed and dynamic paths)
 // ---------------------------------------------------------------------------
 
-#[allow(clippy::too_many_arguments)]
-fn decode_block<W: Write>(
+/// Copy `length` bytes from `distance` back, LZ77 semantics (overlap = repeat).
+///
+/// # Safety
+/// `distance <= len`, `distance >= 1`, and `len + length + 16 <= capacity`.
+#[inline(always)]
+unsafe fn lz_copy(base: *mut u8, len: usize, distance: usize, length: usize) {
+    let dst = base.add(len);
+    let src = dst.sub(distance);
+    if distance >= 16 {
+        let mut i = 0;
+        while i < length {
+            std::ptr::copy_nonoverlapping(src.add(i), dst.add(i), 16);
+            i += 16;
+        }
+    } else if distance >= 8 {
+        let mut i = 0;
+        while i < length {
+            std::ptr::copy_nonoverlapping(src.add(i), dst.add(i), 8);
+            i += 8;
+        }
+    } else if distance == 1 {
+        std::ptr::write_bytes(dst, *src, length);
+    } else {
+        for i in 0..length {
+            *dst.add(i) = *src.add(i);
+        }
+    }
+}
+
+fn decode_block(
     lit: &HuffTable,
     dist: &HuffTable,
     br: &mut BitReader<'_>,
-    window: &mut [u8],
-    wpos: &mut usize,
-    filled: &mut usize,
-    out: &mut W,
-    flush_buf: &mut Vec<u8>,
-) -> GzippyResult<u64> {
-    let mut total = 0u64;
-    // Flush threshold: drain literals to the writer in chunks of this size
-    // to bound in-flight memory while keeping syscall overhead low.
-    const LIT_FLUSH: usize = 32768;
+    out: &mut Out<'_>,
+) -> GzippyResult<()> {
+    let mut limit = out.limit();
+    let mut len = out.buf.len();
+    let mut base = out.buf.as_mut_ptr();
 
     loop {
-        let sym = lit.decode(br)?;
-
-        if sym < 256 {
-            // Literal — buffer for batched write.
-            let b = sym as u8;
-            flush_buf.push(b);
-            window[*wpos] = b;
-            *wpos = (*wpos + 1) % WINDOW;
-            *filled = (*filled + 1).min(WINDOW);
-            total += 1;
-
-            if flush_buf.len() == LIT_FLUSH {
-                out.write_all(flush_buf)?;
-                flush_buf.clear();
-            }
-        } else if sym == 256 {
-            // End of block — flush any buffered literals.
-            if !flush_buf.is_empty() {
-                out.write_all(flush_buf)?;
-                flush_buf.clear();
-            }
-            break;
-        } else {
-            // Back-reference — flush buffered literals first.
-            if !flush_buf.is_empty() {
-                out.write_all(flush_buf)?;
-                flush_buf.clear();
-            }
-
-            let idx = (sym - 257) as usize;
-            if idx >= 29 {
-                return Err(GzippyError::decompression("deflate64: invalid length code"));
-            }
-            let extra_len = LENGTH_EXTRA[idx];
-            let length = LENGTH_BASE[idx]
-                + if extra_len > 0 {
-                    br.read_bits(extra_len)?
-                } else {
-                    0
-                };
-
-            let dist_code = dist.decode(br)? as usize;
-            if dist_code >= 32 {
-                return Err(GzippyError::decompression(
-                    "deflate64: invalid distance code",
-                ));
-            }
-            let extra_dist = DIST_EXTRA[dist_code];
-            let distance = DIST_BASE[dist_code]
-                + if extra_dist > 0 {
-                    br.read_bits(extra_dist)?
-                } else {
-                    0
-                };
-
-            let distance = distance as usize;
-            // Guard: distance must not exceed bytes actually written so far.
-            if distance > *filled {
-                return Err(GzippyError::decompression(
-                    "deflate64: back-reference distance exceeds available output",
-                ));
-            }
-
-            // Copy `length` bytes from the ring buffer, byte-by-byte so
-            // overlapping copies (run-length expansion) work correctly.
-            let mut copy_src = (*wpos + WINDOW - distance) % WINDOW;
-            for _ in 0..length {
-                let b = window[copy_src];
-                flush_buf.push(b);
-                window[*wpos] = b;
-                *wpos = (*wpos + 1) % WINDOW;
-                *filled = (*filled + 1).min(WINDOW);
-                copy_src = (copy_src + 1) % WINDOW;
-            }
-            out.write_all(flush_buf)?;
-            flush_buf.clear();
-            total += length as u64;
+        if len > limit {
+            // SAFETY: bytes [0, len) were all initialised by this decoder.
+            unsafe { out.buf.set_len(len) };
+            out.make_room()?;
+            len = out.buf.len();
+            base = out.buf.as_mut_ptr();
+            limit = out.limit();
         }
+        br.refill()?;
+        // cnt >= 56 covers two litlen codes (<= 15 bits each); a match after
+        // them refills again before its extra bits and distance.
+        let mut e = lit.lookup(br.buf);
+        br.consume(e & 0xFF);
+        let mut sym = e >> 16;
+        if sym < 256 {
+            // SAFETY: len <= limit <= capacity - SLACK.
+            unsafe { *base.add(len) = sym as u8 };
+            len += 1;
+            e = lit.lookup(br.buf);
+            br.consume(e & 0xFF);
+            sym = e >> 16;
+            if sym < 256 {
+                unsafe { *base.add(len) = sym as u8 };
+                len += 1;
+                continue;
+            }
+        }
+        if sym == 256 {
+            break;
+        }
+        let idx = (sym - 257) as usize;
+        if idx >= 29 {
+            unsafe { out.buf.set_len(len) };
+            return Err(GzippyError::decompression("deflate64: invalid length code"));
+        }
+        // Up to 30 bits used since refill; need <= 16 length extra +
+        // <= 15 dist code + <= 14 dist extra = 45 more: refill once.
+        br.refill()?;
+        let length = (LENGTH_BASE[idx] + br.take(LENGTH_EXTRA[idx] as u32)) as usize;
+        let de = dist.lookup(br.buf);
+        br.consume(de & 0xFF);
+        let dist_code = (de >> 16) as usize;
+        if dist_code >= 32 {
+            unsafe { out.buf.set_len(len) };
+            return Err(GzippyError::decompression(
+                "deflate64: invalid distance code",
+            ));
+        }
+        let distance = (DIST_BASE[dist_code] + br.take(DIST_EXTRA[dist_code] as u32)) as usize;
+        if distance > len {
+            unsafe { out.buf.set_len(len) };
+            return Err(GzippyError::decompression(
+                "deflate64: back-reference distance exceeds available output",
+            ));
+        }
+        // SAFETY: 1 <= distance <= len; length <= MAX_MATCH and
+        // len <= capacity - SLACK, so the 16-byte overshoot stays in capacity.
+        unsafe { lz_copy(base, len, distance, length) };
+        len += length;
     }
-    Ok(total)
+    unsafe { out.buf.set_len(len) };
+    if len > out.limit() {
+        out.make_room()?;
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
 // Dynamic Huffman table reader
 // ---------------------------------------------------------------------------
 
-fn read_dynamic_tables(br: &mut BitReader<'_>) -> GzippyResult<(HuffTable, HuffTable)> {
+fn read_dynamic_tables(
+    br: &mut BitReader<'_>,
+    cl: &mut HuffTable,
+    lit: &mut HuffTable,
+    dist: &mut HuffTable,
+) -> GzippyResult<()> {
     let hlit = br.read_bits(5)? as usize + 257;
     let hdist = br.read_bits(5)? as usize + 1;
     let hclen = br.read_bits(4)? as usize + 4;
 
-    // Read code-length alphabet code lengths.
     let mut cl_lens = [0u8; 19];
-    for i in 0..hclen {
-        cl_lens[CL_ORDER[i]] = br.read_bits(3)? as u8;
+    for &o in &CL_ORDER[..hclen] {
+        cl_lens[o] = br.read_bits(3)? as u8;
     }
-    let cl_table = HuffTable::build(&cl_lens)?;
+    cl.build(&cl_lens)?;
 
-    // Decode literal/length + distance code lengths together.
     let total = hlit + hdist;
-    let mut lengths = vec![0u8; total];
+    let mut lengths = [0u8; 288 + 32];
     let mut i = 0;
     while i < total {
-        let sym = cl_table.decode(br)?;
-        match sym {
-            0..=15 => {
-                lengths[i] = sym as u8;
-                i += 1;
-            }
+        br.refill()?;
+        let e = cl.lookup(br.buf);
+        br.consume(e & 0xFF);
+        let sym = e >> 16;
+        let (val, count) = match sym {
+            0..=15 => (sym as u8, 1),
             16 => {
-                // Repeat previous length 3-6 times.
                 if i == 0 {
                     return Err(GzippyError::decompression(
                         "deflate64: repeat with no prior code",
                     ));
                 }
-                let count = br.read_bits(2)? as usize + 3;
-                let prev = lengths[i - 1];
-                for _ in 0..count {
-                    if i >= total {
-                        return Err(GzippyError::decompression(
-                            "deflate64: code length overflow",
-                        ));
-                    }
-                    lengths[i] = prev;
-                    i += 1;
-                }
+                (lengths[i - 1], br.take(2) as usize + 3)
             }
-            17 => {
-                // Repeat zero 3-10 times.
-                let count = br.read_bits(3)? as usize + 3;
-                i += count;
-                if i > total {
-                    return Err(GzippyError::decompression(
-                        "deflate64: code length overflow",
-                    ));
-                }
-            }
-            18 => {
-                // Repeat zero 11-138 times.
-                let count = br.read_bits(7)? as usize + 11;
-                i += count;
-                if i > total {
-                    return Err(GzippyError::decompression(
-                        "deflate64: code length overflow",
-                    ));
-                }
-            }
+            17 => (0, br.take(3) as usize + 3),
+            18 => (0, br.take(7) as usize + 11),
             _ => {
                 return Err(GzippyError::decompression(
                     "deflate64: invalid code-length symbol",
                 ))
             }
+        };
+        if i + count > total {
+            return Err(GzippyError::decompression(
+                "deflate64: code length overflow",
+            ));
         }
+        lengths[i..i + count].fill(val);
+        i += count;
     }
 
-    let lit_table = HuffTable::build(&lengths[..hlit])?;
-    let dist_table = HuffTable::build(&lengths[hlit..])?;
-    Ok((lit_table, dist_table))
+    lit.build(&lengths[..hlit])?;
+    dist.build(&lengths[hlit..total])?;
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------
@@ -795,5 +941,135 @@ mod tests {
 
         let got = decompress_deflate64(&compressed).unwrap();
         assert_eq!(got, input);
+    }
+
+    // ── Decode-equivalence pins (2026-12-05 table-driven rewrite) ────────────
+    //
+    // The decoder above replaced the puff.c-style walk now kept verbatim in
+    // `deflate64_reference.rs`. These tests pin the two to identical output
+    // on a committed 7zz-produced fixture, on our own encoder's streams
+    // (length code 285 up to 65538, distances past 32 KiB, > FLUSH_SLAB so
+    // the writer surface flushes and slides), and pin Ok/Err agreement on
+    // corrupted and truncated streams.
+
+    use crate::decompress::deflate64_reference as reference;
+
+    fn lcg_bytes(n: usize, mut x: u32) -> Vec<u8> {
+        (0..n)
+            .map(|_| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (x >> 24) as u8
+            })
+            .collect()
+    }
+
+    fn decode_writer(data: &[u8]) -> GzippyResult<Vec<u8>> {
+        let mut v = Vec::new();
+        let n = decompress_deflate64_to_writer(data, &mut v)?;
+        assert_eq!(n as usize, v.len());
+        Ok(v)
+    }
+
+    /// `test_data/deflate64/text-mix-7zz-mx9.d64` is the packed stream of
+    /// `7zz a -t7z -m0=deflate64 -mx=9 -mmt=1 -mhc=off -mf=off` (7-Zip 25.01)
+    /// over: text-1MB.txt[..196608] ++ 40000 LCG bytes (seed 0xdeadbeef,
+    /// `x>>24`) ++ text-1MB.txt[196608..262144]  (302,144 B; sha256
+    /// 73dec18bc7ffc95bdadca74dea98f348cfd330ca78581704a388360cd0e6877c).
+    #[test]
+    fn fixture_7zz_mx9_decodes_identically() {
+        let stream = include_bytes!("../../test_data/deflate64/text-mix-7zz-mx9.d64");
+        let text = include_bytes!("../../test_data/text-1MB.txt");
+        let mut expected = text[..196_608].to_vec();
+        expected.extend_from_slice(&lcg_bytes(40_000, 0xdeadbeef));
+        expected.extend_from_slice(&text[196_608..262_144]);
+
+        assert!(decompress_deflate64(stream).unwrap() == expected);
+        assert!(decode_writer(stream).unwrap() == expected);
+        assert!(reference::decompress_deflate64(stream).unwrap() == expected);
+    }
+
+    #[test]
+    fn own_encoder_streams_decode_identically_to_reference() {
+        let text = include_bytes!("../../test_data/text-1MB.txt");
+        let mut long_runs = vec![b'z'; 200_000]; // length code 285, len 65538
+        long_runs.extend_from_slice(&text[..70_000]);
+        long_runs.extend(std::iter::repeat_n(7u8, 131_077));
+        let mut far = lcg_bytes(60_000, 1); // distances in (32 KiB, 64 KiB]
+        far.extend_from_within(..60_000);
+        far.extend_from_within(5..40_005);
+        let mut big = text.to_vec(); // 3 MiB > FLUSH_SLAB + WINDOW
+        big.extend_from_slice(&lcg_bytes(1 << 20, 9));
+        big.extend_from_slice(text);
+        let short_period: Vec<u8> = (0..100_000u32).map(|i| (i % 3 + i % 7) as u8).collect();
+        let inputs: Vec<Vec<u8>> = vec![
+            Vec::new(),
+            b"a".to_vec(),
+            text[..1000].to_vec(),
+            long_runs,
+            far,
+            big,
+            short_period,
+            lcg_bytes(70_000, 3),
+        ];
+        for input in &inputs {
+            let stream = crate::compress::deflate64::compress_deflate64(input).unwrap();
+            let r = reference::decompress_deflate64(&stream).unwrap();
+            assert!(&r == input, "reference roundtrip, len {}", input.len());
+            assert!(decompress_deflate64(&stream).unwrap() == r);
+            assert!(decode_writer(&stream).unwrap() == r);
+        }
+    }
+
+    /// Corrupted / truncated streams: the new decoder never panics, and on
+    /// every case where both decoders succeed they agree byte-for-byte; the
+    /// new decoder may only refuse what the reference accepts when the
+    /// reference decoded a code the format makes invalid (over-subscribed).
+    #[test]
+    fn corrupt_and_truncated_streams_agree_with_reference() {
+        let text = include_bytes!("../../test_data/text-1MB.txt");
+        let stream = crate::compress::deflate64::compress_deflate64(&text[..20_000]).unwrap();
+        let fixed = {
+            use flate2::write::DeflateEncoder;
+            let mut e = DeflateEncoder::new(Vec::new(), flate2::Compression::new(1));
+            e.write_all(&text[..200]).unwrap();
+            e.finish().unwrap()
+        };
+        let mut both_ok = 0;
+        let mut both_err = 0;
+        let mut ref_only = 0;
+        let mut check = |s: &[u8]| {
+            let n = decompress_deflate64(s);
+            let w = decode_writer(s);
+            let r = reference::decompress_deflate64(s);
+            assert_eq!(n.is_ok(), w.is_ok());
+            match (n, r) {
+                (Ok(a), Ok(b)) => {
+                    assert!(a == b, "decoders disagree on an accepted stream");
+                    assert!(w.unwrap() == a);
+                    both_ok += 1;
+                }
+                (Err(_), Err(_)) => both_err += 1,
+                (Ok(_), Err(e)) => panic!("new accepts what reference rejects: {e}"),
+                (Err(_), Ok(_)) => ref_only += 1,
+            }
+        };
+        for base in [&stream, &fixed] {
+            for cut in 0..base.len() {
+                check(&base[..cut]);
+            }
+            let mut x = 12345u32;
+            for _ in 0..3000 {
+                let mut m = base.to_vec();
+                for _ in 0..1 + (x % 3) {
+                    x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    let i = (x as usize >> 8) % m.len();
+                    m[i] ^= 1 << (x % 8);
+                }
+                check(&m);
+            }
+        }
+        // Receipt counts (deterministic): printed with --nocapture.
+        println!("both_ok={both_ok} both_err={both_err} ref_only={ref_only}");
+        assert!(both_err > 0 && both_ok > 0);
     }
 }
