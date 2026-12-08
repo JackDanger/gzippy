@@ -101,6 +101,15 @@ ffi-oracle = []
 # compressor. This feature's real production effect is `arena-allocator`:
 # the rpmalloc chunk arenas the ParallelSM decoder's chunk buffers run on.
 isal-compression = ["isal-rs", "arena-allocator"]
+# CONFIDENCE-AUDIT bench anchor (2026-12-08): cc-builds the external C
+# competitors (zlib 1.3.1, miniz 3.0.2 — the depth-1 submodules under
+# external/) and pulls the vendored isa-l wrapper, so the grid harness
+# `examples/confidence_grid.rs` can link and drive every audited competitor
+# from ONE process. BENCH-ONLY: nothing in the production decode or encode
+# graph reads symbols from these libraries (the production graph stays
+# pure-Rust end-to-end); the feature adds no production cfg in build.rs
+# (see `BENCH-ONLY guarantee` in build.rs::build_ffi_anchor).
+ffi-anchor = ["isal-rs"]
 trace = []  # Enable decode tracing instrumentation
 # Coz causal profiling: wires fulcrum::probe scopes/progress into the
 # parallel-SM decode so `coz run` can measure per-region wall-elasticity
@@ -538,6 +547,13 @@ criterion = "0.5"
 [[example]]
 name = "split_headroom"
 required-features = ["split-probe"]
+
+# Confidence-audit grid harness (bench-only): links the external C
+# competitors compiled by build.rs under `ffi-anchor`. Not compiled by any
+# default/target build — see the `ffi-anchor` feature doc.
+[[example]]
+name = "confidence_grid"
+required-features = ["ffi-anchor"]
 
 [[bench]]
 name = "inflate_isal_vs_pure_rust"
