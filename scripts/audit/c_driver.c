@@ -152,22 +152,28 @@ static size_t run(const char *sec, int level, const unsigned char *in, size_t in
 #endif /* RIVAL_ISAL */
 
 int main(int argc, char **argv) {
-	if (argc != 7) {
-		fprintf(stderr, "usage: c_driver <rival> <dec-zlib|enc-zlib> <level> <in> <iters> <out-cap>\n");
+	if (argc != 6) {
+		fprintf(stderr, "usage: c_driver(-<rival>) <dec-zlib|enc-zlib> <level> <in> <iters> <out-cap>\n");
 		return 2;
 	}
-	const char *sec = argv[2];
-	int level = atoi(argv[3]);
-	int iters = atoi(argv[5]);
-	size_t cap = (size_t)strtoull(argv[6], NULL, 10), in_n = 0;
-	unsigned char *in = read_file(argv[4], &in_n);
+	/* rival = the binary basename's last hyphen suffix (kept for the
+	   stderr line; the suite script's awk supplies the TSV prefix). */
+	const char *self = argv[0];
+	const char *rival = strrchr(self, '-');
+	rival = rival ? rival + 1 : argv[0];
+	const char *sec = argv[1];
+	int level = atoi(argv[2]);
+	int iters = atoi(argv[4]);
+	size_t cap = (size_t)strtoull(argv[5], NULL, 10), in_n = 0;
+	unsigned char *in = read_file(argv[3], &in_n);
 	unsigned char *out = malloc(cap);
 	for (int i = 0; i <= iters; i++) {
 		double t0 = now_ns();
 		size_t n = run(sec, level, in, in_n, out, cap);
 		double dt = now_ns() - t0;
 		if (i > 0)
-			printf("%s\t%9d\t%.0f\t%zu\t%zu\n", argv[1], i, dt, in_n, n);
+			/* 4 fields; the suite script's awk prefixes rival/section/level */
+			printf("%d\t%.0f\t%zu\t%zu\n", i, dt, in_n, n);
 	}
 	return 0;
 }

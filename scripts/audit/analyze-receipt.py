@@ -31,7 +31,7 @@ def load(paths):
         with open(path) as fh:
             for line in fh:
                 parts = line.rstrip("\n").split("\t")
-                if len(parts) < 8 or parts[0].startswith("#"):
+                if len(parts) < 7 or parts[0].startswith("#"):
                     continue
                 # driver shape: rival enc-zlib lvl iter nanos in out
                 if parts[0] in ("libdeflate", "isal", "zlib", "zlibng", "miniz") and \
@@ -47,9 +47,10 @@ def load(paths):
                                  int(parts[7]), int(parts[8])))
                     continue
                 if len(parts) == 7:
-                    # ours-CLI shape: gzippy enc-zlib lvl iter nanos in out
+                    # ours-CLI shape: gzippy enc-zlib lvl iter1 nanos in out
+                    it = int(parts[3].replace("iter", "") or 0)
                     rows.append((parts[1], "gzippy", parts[2], 0, "",
-                                 int(parts[3]), float(parts[4]),
+                                 it, float(parts[4]),
                                  int(parts[5]), int(parts[6])))
     return rows
 
