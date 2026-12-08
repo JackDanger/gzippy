@@ -90,6 +90,9 @@
 // that stays truthful across all of them; per-item allows drift silently as
 // callers move. The blanket lives HERE ONLY, not in `super::deflate`.
 
+// Per-section C anchors (measurement-only; see `anchor/mod.rs`).
+#[cfg(feature = "ffi-anchor")]
+pub mod anchor;
 mod bitstream;
 mod codes;
 pub mod compress;

@@ -8,12 +8,14 @@
 	path = vendor/isa-l
 	url = https://github.com/JackDanger/isa-l.git
 	branch = gzippy-stopping-points
+	shallow = true
 [submodule "rapidgzip"]
 	path = vendor/rapidgzip
 	url = https://github.com/mxmlnkn/rapidgzip.git
 [submodule "libdeflate"]
 	path = vendor/libdeflate
 	url = https://github.com/ebiggers/libdeflate.git
+	shallow = true
 [submodule "zopfli"]
 	path = vendor/zopfli
 	url = https://github.com/google/zopfli.git

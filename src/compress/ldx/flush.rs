@@ -114,6 +114,7 @@ impl Compressor {
 /// stays in `super::deflate` (see the module docs on `super`), so that arm is not
 /// here; taking `&[DeflateSequence]` rather than an `Option` keeps the gap visible
 /// in the type instead of hiding it behind an `unimplemented!()`.
+#[inline(never)]
 pub(crate) fn deflate_flush_block(
     c: &mut Compressor,
     os: &mut DeflateOutputBitstream<'_>,
@@ -530,10 +531,21 @@ pub(crate) fn deflate_flush_block(
         };
 
         // Output the literals and matches from the sequences list.
-        let mut seq_idx = 0usize;
+        //
+        // C walks `const struct deflate_sequence *seq` with `seq++`, so the next
+        // sequence load is `ldr [seq, #8]` off a live pointer. Indexing
+        // `sequences[seq_idx]` put an extra `add base, idx, lsl #3` in front of
+        // that load — on the loop-carried path, since every branch of the body
+        // waits on the sequence word (`study/ffi-anchor-encode.md` §emit).
+        let mut seq_ptr = sequences.as_ptr();
+        #[cfg(debug_assertions)]
+        let seq_end = unsafe { sequences.as_ptr().add(sequences.len()) };
         loop {
-            debug_assert!(seq_idx < sequences.len());
-            let seq = unsafe { *sequences.get_unchecked(seq_idx) };
+            #[cfg(debug_assertions)]
+            debug_assert!(seq_ptr < seq_end);
+            // SAFETY: the parser terminates every sequence list with a length-0
+            // entry inside `sequences`; the loop breaks on it before advancing.
+            let seq = unsafe { *seq_ptr };
             let mut litrunlen = seq.litrunlen_and_length & SEQ_LITRUNLEN_MASK;
             let length = seq.litrunlen_and_length >> SEQ_LENGTH_SHIFT;
 
@@ -610,7 +622,7 @@ pub(crate) fn deflate_flush_block(
             write_match!(chosen, length, seq.offset as u32, seq.offset_slot as usize);
             in_next += length as usize;
 
-            seq_idx += 1;
+            seq_ptr = unsafe { seq_ptr.add(1) };
         }
 
         // Output the end-of-block symbol.

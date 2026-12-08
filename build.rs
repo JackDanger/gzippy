@@ -30,6 +30,77 @@ fn main() {
     if std::env::var("CARGO_FEATURE_ORACLE").is_ok() {
         build_zopfli_oracle();
     }
+
+    if std::env::var_os("CARGO_FEATURE_FFI_ANCHOR").is_some() {
+        build_ffi_anchor();
+    }
+}
+
+/// `ffi-anchor` (bench/measurement only): compile the per-SECTION C anchors
+/// for `benches/ffi_anchor.rs` — libdeflate's static encoder sections via
+/// `src/compress/ldx/anchor/ffi_anchor.c` (which `#include`s the vendored
+/// `deflate_compress.c` verbatim), plus isa-l's aarch64 checksum kernels
+/// (the ones isa-l's own dispatcher selects on Neoverse-class cores). The
+/// shipped binary never enables this feature, so nothing here links into it.
+fn build_ffi_anchor() {
+    let ld = std::path::Path::new("vendor/libdeflate/lib/deflate_compress.c");
+    if !ld.exists() {
+        panic!(
+            "ffi-anchor needs the libdeflate submodule: \
+             git submodule update --init --depth 1 vendor/libdeflate vendor/isa-l"
+        );
+    }
+    println!("cargo:rerun-if-changed=src/compress/ldx/anchor/ffi_anchor.c");
+    // The exported libdeflate_* symbols defined by the included file are
+    // renamed so they cannot collide with the libdeflate-sys static library.
+    let renames = [
+        "libdeflate_alloc_compressor",
+        "libdeflate_alloc_compressor_ex",
+        "libdeflate_deflate_compress",
+        "libdeflate_deflate_compress_bound",
+        "libdeflate_get_compression_level",
+        "libdeflate_free_compressor",
+        "libdeflate_default_malloc_func",
+        "libdeflate_default_free_func",
+        "libdeflate_aligned_malloc",
+        "libdeflate_aligned_free",
+    ];
+    let mut b = cc::Build::new();
+    b.file("src/compress/ldx/anchor/ffi_anchor.c")
+        .include("vendor/libdeflate/lib")
+        .include("vendor/libdeflate")
+        // libdeflate's own build: -O2, no -march (runtime dispatch).
+        .opt_level(2)
+        .warnings(false);
+    for r in renames {
+        b.define(r, Some(format!("anchor_ld_{r}").as_str()));
+    }
+    b.compile("gzippy_ffi_anchor_ld");
+
+    let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
+    if arch == "aarch64" {
+        let isal = std::path::Path::new("vendor/isa-l");
+        if !isal
+            .join("crc/aarch64/crc32_gzip_refl_3crc_fold.S")
+            .exists()
+        {
+            panic!("ffi-anchor needs the isa-l submodule (vendor/isa-l)");
+        }
+        cc::Build::new()
+            .file("vendor/isa-l/crc/aarch64/crc32_gzip_refl_3crc_fold.S")
+            .file("vendor/isa-l/igzip/aarch64/igzip_isal_adler32_neon.S")
+            .include("vendor/isa-l/include")
+            .include("vendor/isa-l/crc/aarch64")
+            // zlib-ng (libz-ng-sys) also exports `adler32_neon`; rename ours.
+            .define("adler32_neon", Some("isal_anchor_adler32_neon"))
+            .define(
+                "crc32_gzip_refl_3crc_fold",
+                Some("isal_anchor_crc32_gzip_refl_3crc_fold"),
+            )
+            .warnings(false)
+            .compile("gzippy_ffi_anchor_isal");
+        println!("cargo::rustc-cfg=ffi_anchor_isal");
+    }
 }
 
 /// Emit the compile-time `cfg` aliases that gate the parallel single-member
@@ -66,6 +137,7 @@ fn emit_parallel_sm_cfgs() {
     println!("cargo::rustc-check-cfg=cfg(parallel_sm)");
     println!("cargo::rustc-check-cfg=cfg(pure_inflate_decode)");
     println!("cargo::rustc-check-cfg=cfg(asm_kernel)");
+    println!("cargo::rustc-check-cfg=cfg(ffi_anchor_isal)");
 
     let arch = std::env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
     let is_x86_64 = arch == "x86_64";

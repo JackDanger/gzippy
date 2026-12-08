@@ -6,10 +6,8 @@
 //! gzip header and CRC32/ISIZE trailer. The DEFLATE payload between them is
 //! produced by the same engines either way.
 //!
-//! `adler32` is the vanilla per-customer port of Google Zopfli's
-//! `ZlibAdler32` (see `deflate/parse/ultra/zlib.rs`, which now reuses this
-//! implementation), including the 5550-element chunking that keeps `s2 =
-//! s2 + s1` free of 32-bit overflow.
+//! `adler32` is runtime-dispatched (see its doc); `deflate/parse/ultra/zlib.rs`
+//! reuses it.
 
 /// Which container wraps the DEFLATE stream. Wired through
 /// [`crate::compress::pipelined::PipelinedGzEncoder`] so T>1 stays parallel
@@ -65,25 +63,152 @@ pub(crate) fn is_zlib_stream(data: &[u8]) -> bool {
     (cmf * 256 + flg).is_multiple_of(31)
 }
 
-/// Vanilla Adler-32 (RFC 1950): `s1 = 1 + Σ bytes`, `s2 = Σ s1 - returns`,
-/// both mod 65521, packed `(s2 << 16) | s1`. Mirrors the C inner loop
-/// exactly, including the 5550-element sum-overflow chunking (the largest
-/// count of bytes that can be added without overflowing 32-bit
-/// `s2 = s2 + s1`).
+/// Adler-32 (RFC 1950): `s1 = 1 + Σ bytes`, `s2 = Σ s1`, both mod 65521,
+/// packed `(s2 << 16) | s1`.
+///
+/// Runtime-dispatched like libdeflate's `adler32.c` (vendor diff, PR
+/// `perf/ffi-anchor-encode`, `study/ffi-anchor-encode.md` §adler32): the
+/// scalar loop this replaced ran 1.5 GB/s against libdeflate's
+/// `adler32_arm_neon_dotprod` at 32 GB/s on Neoverse-V1 (21x), and against
+/// isa-l's `adler32_neon` at 14.5 GB/s (9.7x). AArch64 with `dotprod` takes the
+/// port of libdeflate's dotprod kernel; everything else takes the 4-way
+/// unrolled scalar chunk (libdeflate's `ADLER32_CHUNK`).
 pub(crate) fn adler32(data: &[u8]) -> u32 {
-    const SUMS_OVERFLOW: usize = 5550;
-    let mut s1: u32 = 1;
-    let mut s2: u32 = 0;
+    adler32_update(1, data)
+}
+
+/// Continue an Adler-32 from `adler` over `data`.
+pub(crate) fn adler32_update(adler: u32, data: &[u8]) -> u32 {
+    #[cfg(target_arch = "aarch64")]
+    {
+        if std::arch::is_aarch64_feature_detected!("dotprod") {
+            // SAFETY: the feature was detected at runtime.
+            return unsafe { adler32_neon_dotprod(adler, data) };
+        }
+    }
+    adler32_generic(adler, data)
+}
+
+const ADLER_DIVISOR: u32 = 65521;
+/// The most bytes that can be summed without `s2` overflowing u32 (libdeflate
+/// `MAX_CHUNK_LEN`; zlib's NMAX).
+const ADLER_MAX_CHUNK_LEN: usize = 5552;
+
+/// libdeflate `ADLER32_CHUNK`: 4-way unrolled scalar sums over `p` (which
+/// must be at most `ADLER_MAX_CHUNK_LEN` bytes), then the mod reduction.
+#[inline(always)]
+fn adler32_chunk(s1: &mut u32, s2: &mut u32, p: &[u8]) {
+    let (quads, rest) = p.as_chunks::<4>();
+    if !quads.is_empty() {
+        let (mut s1_sum, mut b0, mut b1, mut b2, mut b3) = (0u32, 0u32, 0u32, 0u32, 0u32);
+        for q in quads {
+            s1_sum += *s1;
+            let (x0, x1, x2, x3) = (q[0] as u32, q[1] as u32, q[2] as u32, q[3] as u32);
+            *s1 += x0 + x1 + x2 + x3;
+            b0 += x0;
+            b1 += x1;
+            b2 += x2;
+            b3 += x3;
+        }
+        *s2 += 4 * (s1_sum + b0) + 3 * b1 + 2 * b2 + b3;
+    }
+    for &b in rest {
+        *s1 += b as u32;
+        *s2 += *s1;
+    }
+    *s1 %= ADLER_DIVISOR;
+    *s2 %= ADLER_DIVISOR;
+}
+
+fn adler32_generic(adler: u32, data: &[u8]) -> u32 {
+    let (mut s1, mut s2) = (adler & 0xffff, adler >> 16);
+    for chunk in data.chunks(ADLER_MAX_CHUNK_LEN & !3) {
+        adler32_chunk(&mut s1, &mut s2, chunk);
+    }
+    (s2 << 16) | s1
+}
+
+/// Port of libdeflate `adler32_arm_neon_dotprod` (lib/arm/adler32_impl.h):
+/// per 64-byte step, four `udot`s against ones (s1) and four against the
+/// descending weights 64..1 (s2), with the running s1 total folded in as
+/// `64 * Σ s1_prev` at chunk end.
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon,dotprod")]
+unsafe fn adler32_neon_dotprod(adler: u32, data: &[u8]) -> u32 {
+    use core::arch::aarch64::*;
+    #[repr(align(16))]
+    struct Mults([u8; 64]);
+    static MULTS: Mults = Mults([
+        64, 63, 62, 61, 60, 59, 58, 57, 56, 55, 54, 53, 52, 51, 50, 49, 48, 47, 46, 45, 44, 43, 42,
+        41, 40, 39, 38, 37, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 25, 24, 23, 22, 21, 20, 19,
+        18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1,
+    ]);
+    let m = MULTS.0.as_ptr();
+    let (mults_a, mults_b, mults_c, mults_d) = (
+        vld1q_u8(m),
+        vld1q_u8(m.add(16)),
+        vld1q_u8(m.add(32)),
+        vld1q_u8(m.add(48)),
+    );
+    let ones = vdupq_n_u8(1);
+    let (mut s1, mut s2) = (adler & 0xffff, adler >> 16);
     let mut rest = data;
-    while !rest.is_empty() {
-        let amount = rest.len().min(SUMS_OVERFLOW);
-        for &b in &rest[..amount] {
+
+    // Large misaligned input: align to 16 first (libdeflate does the same).
+    let mis = rest.as_ptr() as usize & 15;
+    if rest.len() > 32768 && mis != 0 {
+        let (head, tail) = rest.split_at(16 - mis);
+        for &b in head {
             s1 += b as u32;
             s2 += s1;
         }
-        s1 %= 65521;
-        s2 %= 65521;
-        rest = &rest[amount..];
+        s1 %= ADLER_DIVISOR;
+        s2 %= ADLER_DIVISOR;
+        rest = tail;
+    }
+
+    while !rest.is_empty() {
+        let n = rest.len().min(ADLER_MAX_CHUNK_LEN & !63);
+        let (chunk, tail) = rest.split_at(n);
+        rest = tail;
+        let vec_len = n & !63;
+        if vec_len != 0 {
+            let z = vdupq_n_u32(0);
+            let (mut s1a, mut s1b, mut s1c, mut s1d) = (z, z, z, z);
+            let (mut s2a, mut s2b, mut s2c, mut s2d) = (z, z, z, z);
+            let (mut ssa, mut ssb, mut ssc, mut ssd) = (z, z, z, z);
+            s2 += s1 * vec_len as u32;
+            let mut p = chunk.as_ptr();
+            let end = p.add(vec_len);
+            while p < end {
+                let (da, db, dc, dd) = (
+                    vld1q_u8(p),
+                    vld1q_u8(p.add(16)),
+                    vld1q_u8(p.add(32)),
+                    vld1q_u8(p.add(48)),
+                );
+                ssa = vaddq_u32(ssa, s1a);
+                s1a = vdotq_u32(s1a, da, ones);
+                s2a = vdotq_u32(s2a, da, mults_a);
+                ssb = vaddq_u32(ssb, s1b);
+                s1b = vdotq_u32(s1b, db, ones);
+                s2b = vdotq_u32(s2b, db, mults_b);
+                ssc = vaddq_u32(ssc, s1c);
+                s1c = vdotq_u32(s1c, dc, ones);
+                s2c = vdotq_u32(s2c, dc, mults_c);
+                ssd = vaddq_u32(ssd, s1d);
+                s1d = vdotq_u32(s1d, dd, ones);
+                s2d = vdotq_u32(s2d, dd, mults_d);
+                p = p.add(64);
+            }
+            let v_s1 = vaddq_u32(vaddq_u32(s1a, s1b), vaddq_u32(s1c, s1d));
+            let mut v_s2 = vaddq_u32(vaddq_u32(s2a, s2b), vaddq_u32(s2c, s2d));
+            let v_ss = vaddq_u32(vaddq_u32(ssa, ssb), vaddq_u32(ssc, ssd));
+            v_s2 = vaddq_u32(v_s2, vqshlq_n_u32::<6>(v_ss));
+            s1 += vaddvq_u32(v_s1);
+            s2 += vaddvq_u32(v_s2);
+        }
+        adler32_chunk(&mut s1, &mut s2, &chunk[vec_len..]);
     }
     (s2 << 16) | s1
 }
@@ -127,6 +252,50 @@ mod tests {
         // Hand-computed: s1 = 1+sum(bytes) = 920 = 0x398;
         // s2 = sum of running s1 values = 4582 = 0x11E6.
         assert_eq!(adler32(b"Wikipedia"), 0x11e6_0398);
+    }
+
+    /// Every dispatch arm equals the RFC 1950 definition, across every length
+    /// class the kernels branch on (sub-quad tails, the 64-byte vector step,
+    /// the 5552-byte chunk, the >32 KiB alignment prologue) and misaligned
+    /// starts.
+    #[test]
+    fn adler32_arms_match_the_definition() {
+        fn naive(d: &[u8]) -> u32 {
+            let (mut a, mut b) = (1u32, 0u32);
+            for &x in d {
+                a = (a + x as u32) % 65521;
+                b = (b + a) % 65521;
+            }
+            (b << 16) | a
+        }
+        let mut x = 0x1234_5678u32;
+        let data: Vec<u8> = (0..200_000)
+            .map(|i| {
+                x ^= x << 13;
+                x ^= x >> 17;
+                x ^= x << 5;
+                if i % 3 == 0 {
+                    0xff
+                } else {
+                    x as u8
+                }
+            })
+            .collect();
+        for len in [
+            0usize, 1, 3, 4, 63, 64, 65, 127, 5503, 5504, 5552, 5553, 11_105, 32_769, 70_001,
+            199_990,
+        ] {
+            for off in [0usize, 1, 7] {
+                let d = &data[off..off + len];
+                let want = naive(d);
+                assert_eq!(adler32(d), want, "dispatch len {len} off {off}");
+                assert_eq!(adler32_generic(1, d), want, "generic len {len} off {off}");
+            }
+        }
+        // all-0xff worst case for the overflow bound
+        let ff = vec![0xffu8; 100_000];
+        assert_eq!(adler32(&ff), naive(&ff));
+        assert_eq!(adler32_generic(1, &ff), naive(&ff));
     }
 
     #[test]
