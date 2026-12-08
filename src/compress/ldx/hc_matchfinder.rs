@@ -109,6 +109,13 @@ impl HcMatchfinder {
     pub(crate) fn slide_window(&mut self) {
         matchfinder_rebase(self.tables.all_mut());
     }
+
+    /// The three tables as one flat view (C layout: hash3 | hash4 | next) —
+    /// the `ffi-anchor` table-fill gate checksums it against the C struct.
+    #[cfg(feature = "ffi-anchor")]
+    pub(crate) fn tables_flat(&mut self) -> &[MfPos] {
+        self.tables.all_mut()
+    }
 }
 
 /// C: `static forceinline` (`hc_matchfinder.h` / `ht_matchfinder.h`). Ours carried

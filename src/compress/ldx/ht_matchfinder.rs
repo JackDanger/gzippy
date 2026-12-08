@@ -107,7 +107,6 @@ pub(crate) fn ht_matchfinder_longest_match(
         in_base_local += MATCHFINDER_WINDOW_SIZE as usize;
         cur_pos = 0;
     }
-    let in_next_ptr = unsafe { buf.as_ptr().add(in_next) };
     let cutoff: MfPos = (cur_pos - MATCHFINDER_WINDOW_SIZE) as MfPos;
 
     let hash = *next_hash;
@@ -120,79 +119,63 @@ pub(crate) fn ht_matchfinder_longest_match(
             .add(*next_hash as usize * HT_MATCHFINDER_BUCKET_SIZE)
     });
 
+    // C addresses candidates as `&in_base[cur_node]` — ONE base register plus a
+    // sign-extended 16-bit index (`ldr w, [base, w, sxtw]` on AArch64). The
+    // earlier port spelled it `in_next_ptr - (cur_pos - cand)`, three extra
+    // ALU ops on every probe of the L1 hot loop (`study/ffi-anchor-encode.md`
+    // §ht_walk). `cand > cutoff` guarantees `in_base + cand >= in_next - 32768`
+    // and the slide keeps `in_base <= in_next`, so the sum is a valid index.
+    let base_ptr = unsafe { buf.as_ptr().add(in_base_local) };
+    let cand_idx = |cand: MfPos| -> usize { (in_base_local as isize + cand as isize) as usize };
+    let cand_load =
+        |cand: MfPos| -> u32 { unsafe { load_u32_ptr(base_ptr.offset(cand as isize)) } };
+
+    // The C's hand-unrolled BUCKET_SIZE == 2 arm, control flow for control
+    // flow (`goto out` == the labelled break).
     let s0 = mf.slot(hash, 0);
     let s1 = mf.slot(hash, 1);
+    // SAFETY: `hash < 1 << HT_MATCHFINDER_HASH_ORDER` (lz_hash's shift), so both
+    // bucket slots are inside `hash_tab`.
+    let tab = mf.hash_tab.as_mut_ptr();
+    'out: {
+        let mut cur_node = unsafe { *tab.add(s0) };
+        unsafe { *tab.add(s0) = cur_pos as MfPos };
+        if cur_node <= cutoff {
+            break 'out;
+        }
+        let mut matchptr = cand_idx(cur_node);
 
-    let cand0 = mf.hash_tab[s0];
-    mf.hash_tab[s0] = cur_pos as MfPos;
-    let cand1 = mf.hash_tab[s1];
-    // C (libdeflate/lib/ht_matchfinder.h, the BUCKET_SIZE == 2 arm): the
-    // slot-1 demotion (`to_insert = cur_node; hash_tab[hash][1] = to_insert;`)
-    // runs ONLY after the cutoff early-out decides the slot-0 candidate is
-    // still in window (`goto out` fires BEFORE slot-1 is touched). An
-    // unconditional overwrite of slot-1 with the stale slot-0 entry diverges
-    // the TABLE from the vendor whenever slot-0 is out of window: a later
-    // probe hashing this bucket then sees our stale copy where the C kept the
-    // fresher candidate, which can change a match decision and the emitted
-    // bytes on the ht-matched paths.
-    if cand0 > cutoff {
-        mf.hash_tab[s1] = cand0;
-    }
+        // The slot-1 demotion runs only once slot-0 is known in window.
+        let to_insert = cur_node;
+        cur_node = unsafe { *tab.add(s1) };
+        unsafe { *tab.add(s1) = to_insert };
 
-    // Check first candidate (cand0)
-    if cand0 > cutoff {
-        let matchptr0 = unsafe { in_next_ptr.sub((cur_pos - cand0 as i32) as usize) };
-        if unsafe { load_u32_ptr(matchptr0) } == seq {
-            best_len = unsafe {
-                lz_extend(
-                    buf,
-                    in_next,
-                    matchptr0 as usize - buf.as_ptr() as usize,
-                    4,
-                    max_len,
-                )
-            };
-            best_matchptr = matchptr0 as usize - buf.as_ptr() as usize;
-
-            // Check second candidate (cand1) only if needed
-            if cand1 > cutoff && best_len < nice_len {
-                let matchptr1 = unsafe { in_next_ptr.sub((cur_pos - cand1 as i32) as usize) };
-                if unsafe { load_u32_ptr(matchptr1) } == seq
-                    && unsafe { load_u32_ptr(matchptr1.add(best_len as usize - 3)) }
-                        == load_u32(buf, in_next + best_len as usize - 3)
-                {
-                    let len = unsafe {
-                        lz_extend(
-                            buf,
-                            in_next,
-                            matchptr1 as usize - buf.as_ptr() as usize,
-                            4,
-                            max_len,
-                        )
-                    };
-                    if len > best_len {
-                        best_len = len;
-                        best_matchptr = matchptr1 as usize - buf.as_ptr() as usize;
-                    }
+        if cand_load(to_insert) == seq {
+            best_len = unsafe { lz_extend(buf, in_next, matchptr, 4, max_len) };
+            best_matchptr = matchptr;
+            if cur_node <= cutoff || best_len >= nice_len {
+                break 'out;
+            }
+            matchptr = cand_idx(cur_node);
+            if cand_load(cur_node) == seq
+                && unsafe { load_u32_ptr(buf.as_ptr().add(matchptr + best_len as usize - 3)) }
+                    == load_u32(buf, in_next + best_len as usize - 3)
+            {
+                let len = unsafe { lz_extend(buf, in_next, matchptr, 4, max_len) };
+                if len > best_len {
+                    best_len = len;
+                    best_matchptr = matchptr;
                 }
             }
-        }
-    }
-
-    // If first candidate didn't match, check second candidate (cand1)
-    if best_len == 0 && cand1 > cutoff {
-        let matchptr1 = unsafe { in_next_ptr.sub((cur_pos - cand1 as i32) as usize) };
-        if unsafe { load_u32_ptr(matchptr1) } == seq {
-            best_len = unsafe {
-                lz_extend(
-                    buf,
-                    in_next,
-                    matchptr1 as usize - buf.as_ptr() as usize,
-                    4,
-                    max_len,
-                )
-            };
-            best_matchptr = matchptr1 as usize - buf.as_ptr() as usize;
+        } else {
+            if cur_node <= cutoff {
+                break 'out;
+            }
+            matchptr = cand_idx(cur_node);
+            if cand_load(cur_node) == seq {
+                best_len = unsafe { lz_extend(buf, in_next, matchptr, 4, max_len) };
+                best_matchptr = matchptr;
+            }
         }
     }
 
@@ -252,12 +235,17 @@ pub(crate) fn ht_matchfinder_skip_bytes(
 
     let mut hash = *next_hash;
     let mut p = in_next;
+    let tab = mf.hash_tab.as_mut_ptr();
     loop {
         let base = (hash as usize) * HT_MATCHFINDER_BUCKET_SIZE;
-        for i in (1..HT_MATCHFINDER_BUCKET_SIZE).rev() {
-            mf.hash_tab[base + i] = mf.hash_tab[base + i - 1];
+        // SAFETY: `hash < 1 << HT_MATCHFINDER_HASH_ORDER` (lz_hash's shift), so
+        // the whole bucket is inside `hash_tab` — the C indexes it unchecked.
+        unsafe {
+            for i in (1..HT_MATCHFINDER_BUCKET_SIZE).rev() {
+                *tab.add(base + i) = *tab.add(base + i - 1);
+            }
+            *tab.add(base) = cur_pos as MfPos;
         }
-        mf.hash_tab[base] = cur_pos as MfPos;
 
         p += 1;
         hash = lz_hash(load_u32(buf, p), HT_MATCHFINDER_HASH_ORDER);

@@ -95,6 +95,13 @@ pure-rust-encoder = []
 # (ISA-L compression is separately gated on `isal-compression`; DECODE FFI is a
 # distinct, always-available differential oracle and is out of scope here.)
 ffi-oracle = []
+# PER-SECTION C ANCHORS (bench/measurement only — `benches/ffi_anchor.rs`,
+# `study/ffi-anchor-encode.md`). Compiles libdeflate's static encoder sections
+# from the vendored submodule (`vendor/libdeflate`, v1.25) and isa-l's aarch64
+# checksum kernels (`vendor/isa-l`) so each native section has an exact C
+# counterpart driven by an identical loop. The shipped binary never enables it.
+# Needs: git submodule update --init --depth 1 vendor/libdeflate vendor/isa-l
+ffi-anchor = []
 # ISA-L compress ORACLE — production-dead: the module is compiled under
 # test/`ffi-oracle`/this feature (`src/backends/mod.rs`) but only tests and
 # `ffi-oracle` ever call it, so the shipped binary links zero ISA-L
@@ -536,6 +543,10 @@ criterion = "0.5"
 # `split-probe`. Without this, a default `cargo clippy --all-targets` tries to
 # compile the example with the module configured out and fails the pre-commit hook.
 [[example]]
+name = "ffi_anchor_ratio"
+required-features = ["ffi-anchor"]
+
+[[example]]
 name = "split_headroom"
 required-features = ["split-probe"]
 
@@ -567,6 +578,11 @@ required-features = ["pure-rust-inflate"]
 name = "tight_huffman_baseline"
 harness = false
 required-features = ["pure-rust-inflate"]
+
+[[bench]]
+name = "ffi_anchor"
+harness = false
+required-features = ["ffi-anchor"]
 
 [[bench]]
 name = "alloc_pattern"
