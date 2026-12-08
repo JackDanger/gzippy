@@ -33,17 +33,18 @@ source "$REPO/scripts/audit/env.sh"
 (cd "$REPO" && cargo build --release --features ffi-anchor --example confidence_grid) || exit 1
 (cd "$REPO" && cargo build --release --features ffi-anchor --bin gzippy) || exit 1
 R="$REPO/target/release/build"
-DE="$R/libdeflate-sys"/*/out
-ZNG="$R/libz-ng-sys"/*/out
-ISL="$R/isal-sys"/*/out
-ANCH="$REPO/target/release/build/gzippy"/*/out/libffi_anchor.a
+DE=$(ls -d "$R"/libdeflate-sys/*/out | while read -r d; do [ -f "$d/lib/libdeflate.a" ] && { echo "$d"; break; }; done)
+ZNG=$(ls -d "$R"/libz-ng-sys/*/out | while read -r d; do [ -f "$d/lib/libz-ng.a" ] && { echo "$d"; break; }; done)
+ISL=$(ls -d "$R"/isal-sys/*/out | while read -r d; do [ -f "$d/lib/libisal.a" ] && { echo "$d"; break; }; done)
+ANCH=$(find "$R"/gzippy/*/out -maxdepth 1 -name libffi_anchor.a | head -1)
+[ -n "$DE" ] && [ -n "$ZNG" ] && [ -n "$ISL" ] && [ -n "$ANCH" ] || { echo "rival lib paths unresolved: DE=$DE ZNG=$ZNG ISL=$ISL ANCH=$ANCH" >&2; exit 1; }
 DRIVER() {
   local out="$REPO/target/release/examples/c-driver-$1"
   case "$1" in
     libdeflate) cc -O3 -DRIVAL_LIBDEFLATE -I"$DE/include"  -o "$out" "$REPO/scripts/audit/c_driver.c" "$DE/lib/libdeflate.a" ;;
     zlib)       cc -O3 -DRIVAL_ZLIB       -I"$REPO/external/zlib" -o "$out" "$REPO/scripts/audit/c_driver.c" "$ANCH" ;;
     zlibng)     cc -O3 -DRIVAL_ZLIBNG     -I"$ZNG/include"  -o "$out" "$REPO/scripts/audit/c_driver.c" "$ZNG/lib/libz-ng.a" ;;
-    miniz)      cc -O3 -DRIVAL_MINIZ      -I"$REPO/external/miniz" -o "$out" "$REPO/scripts/audit/c_driver.c" "$ANCH" ;;
+    miniz)      cc -O3 -DRIVAL_MINIZ      -I"$REPO/external/miniz" -I"$REPO/scripts/audit" -o "$out" "$REPO/scripts/audit/c_driver.c" "$ANCH" ;;
     isal)       cc -O3 -DRIVAL_ISAL       -I"$REPO/vendor/isa-l/include" -o "$out" "$REPO/scripts/audit/c_driver.c" "$ISL/lib/libisal.a" ;;
     *) return 1 ;;
   esac
@@ -85,33 +86,35 @@ done
 
 echo "# fixdir=$FX raw=$RAW size=$SZIG levels=$LEVELS iters=$ITERS" >&2
 
-# ── DECODE sections (interleaved at the invocation level) ────────────────────
+# ── DECODE sections (fixture × decoder: every decoder sees every producer's
+#    stream; interleaved by the natural cell order) ───────────────────────────
 for shape in 6 9; do
-  for codec in gzippy libdeflate isal zlib zlibng miniz; do
-    f="$FX/gz.$codec.$shape"; [ -f "$f" ] || continue
-    if [ "$codec" = gzippy ]; then
-      one_cell dec-gzip gzippy 0 "$f" --threads 1
-      one_cell dec-gzip gzippy 0 "$f" --threads 0   # shipped all-CPU path
-    else
-      one_cell dec-gzip "$codec" 0 "$f"
-    fi
+  for fx_codec in gzippy libdeflate isal zlib zlibng miniz; do
+    f="$FX/gz.$fx_codec.$shape"; [ -f "$f" ] || continue
+    for dec in gzippy libdeflate isal zlib zlibng miniz; do
+      case "$dec:shipped" in
+        "gzippy:shipped")
+          one_cell dec-gzip gzippy 0 "$f" --threads 1
+          one_cell dec-gzip gzippy 0 "$f" --threads 0
+          ;;
+        *) one_cell dec-gzip "$dec" 0 "$f" ;;
+      esac
+    done
   done
 done
-for codec in gzippy libdeflate isal zlib zlibng miniz; do
-  f="$FX/defl.$codec.6"; [ -f "$f" ] || continue
-  if [ "$codec" = gzippy ]; then
-    one_cell dec-deflate gzippy 0 "$f" --threads 1
-  else
-    one_cell dec-deflate "$codec" 0 "$f"
-  fi
-  f="$FX/zlib.$codec.6"
-  [ "$codec" = gzippy ] || one_cell dec-zlib "$codec" 0 "$f"
+for dec in gzippy libdeflate isal zlib zlibng miniz; do
+  for fx_codec in gzippy libdeflate isal zlib zlibng miniz; do
+    f="$FX/defl.$fx_codec.6"; [ -f "$f" ] || continue
+    case "$dec" in
+      gzippy) one_cell dec-deflate gzippy 0 "$f" --threads 1 ;;
+      *)      one_cell dec-deflate "$dec" 0 "$f" ;;
+    esac
+  done
 done
-# zlib members decoded by ours roar through the CLI below (no lib route).
-# deflate64: ours (T1 + all-threads) vs zlib-contrib infback9.
+# deflate64: ours (T1 + shipped) vs zlib-contrib infback9, same fixture.
 one_cell dec-deflate64 gzippy 0 "$FX/d64.gzippy.6" --threads 1 2>/dev/null
 one_cell dec-deflate64 gzippy 0 "$FX/d64.gzippy.6" --threads 0 2>/dev/null
-one_cell dec-deflate64 zlib  0 "$FX/d64.gzippy.6" 2>/dev/null
+one_cell dec-deflate64 zlib  0 "$FX/d64.gzippy.6"
 
 # ── ENCODE rows (gzip + deflate in-process; zlib by subprocess arms) ─────────
 for lvl in ${LEVELS//,/ }; do
@@ -143,13 +146,13 @@ for lvl in ${LEVELS//,/ }; do
     t0=$(date +%s%N)
     "$GZIPPY_BIN" -z -"$lvl" -c "$RAW" > /dev/null 2>&1
     t1=$(date +%s%N)
-    echo "gzippy\tenc-zlib\t$lvl\titer$i\t$((t1 - t0))\t$SZIG\t$(stat -c%s "$FX/ours.zlib.$lvl.zz")"
-    if [ "$i" -eq 1 ]; then
-      t0=$(date +%s%N)
-      "$GZIPPY_BIN" -d -z -c "$FX/ours.zlib.$lvl.zz" > /dev/null 2>&1
-      t1=$(date +%s%N)
-      echo "gzippy\tdec-zlib\t$lvl\t0\t$i\t$((t1 - t0))\t$(stat -c%s "$FX/ours.zlib.$lvl.zz")\t$SZIG"
-    fi
+    printf 'gzippy\tenc-zlib\t%s\titer%s\t%s\t%s\t%s\n' "$lvl" "$i" "$((t1 - t0))" "$SZIG" \
+      "$(stat -c%s "$FX/ours.zlib.$lvl.zz")"
+    t0=$(date +%s%N)
+    "$GZIPPY_BIN" -d -z -c "$FX/ours.zlib.$lvl.zz" > /dev/null 2>&1
+    t1=$(date +%s%N)
+    printf 'gzippy\tdec-zlib\t%s\t%s\t%s\t%s\t%s\n' "$lvl" "$i" "$((t1 - t0))" \
+      "$(stat -c%s "$FX/ours.zlib.$lvl.zz")" "$SZIG"
   done
 done
 echo "# grid complete" >&2

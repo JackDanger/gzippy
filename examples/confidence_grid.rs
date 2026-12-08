@@ -137,8 +137,11 @@ mod mzffi {
         ) -> c_int;
     }
 
-    pub type InFunc =
-        unsafe extern "C" fn(desc: *mut c_void, buf: *mut *mut u8, len: *mut u32) -> u32;
+    /// zlib.h's `in_func` for inflateBack*: `(desc, &next)` → bytes handed
+    /// over via *next, return value = the byte count. (The older
+    /// three-argument shape with the count slot was my first draft and
+    /// crashes — the C header is authoritative.)
+    pub type InFunc = unsafe extern "C" fn(desc: *mut c_void, buf: *mut *const u8) -> u32;
     pub type OutFunc = unsafe extern "C" fn(desc: *mut c_void, buf: *mut u8, len: u32) -> c_int;
 
     pub fn stream_size() -> c_int {
@@ -716,19 +719,13 @@ struct Inf9Ctx<'a> {
     out: &'a mut Vec<u8>,
 }
 
-unsafe extern "C" fn inf9_in(
-    desc: *mut std::os::raw::c_void,
-    buf: *mut *mut u8,
-    len: *mut u32,
-) -> u32 {
+unsafe extern "C" fn inf9_in(desc: *mut std::os::raw::c_void, buf: *mut *const u8) -> u32 {
     let ctx = &mut *(desc as *mut Inf9Ctx);
     let n = ctx.data.len().saturating_sub(ctx.pos).min(1 << 20);
     if n == 0 {
-        *len = 0;
         return 0;
     }
-    *buf = ctx.data.as_ptr().add(ctx.pos) as *mut _;
-    *len = n as u32;
+    *buf = ctx.data.as_ptr().add(ctx.pos);
     ctx.pos += n;
     n as u32
 }
@@ -749,6 +746,13 @@ fn main() {
     if let Err(e) = validate_cell(args.section, args.codec) {
         eprintln!("confidence_grid: {e}");
         std::process::exit(3);
+    }
+    let mut args = args;
+    if args.threads == 0 {
+        // threads 0 = the shipped default (all available CPUs).
+        args.threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
     }
     let data = std::fs::read(&args.input).unwrap_or_else(|e| panic!("read {}: {e}", args.input));
     let in_len = data.len();

@@ -140,10 +140,11 @@ static size_t run(const char *sec, int level, const unsigned char *in, size_t in
 	st.avail_in = (uint32_t)in_n;
 	st.next_out = out;
 	st.avail_out = (uint32_t)cap;
-	st.level_buf = malloc(sizeof(struct level_buf) +
-	                      (4 * IGZIP_K + 4 * 4 * IGZIP_K + 2 * IGZIP_LVL3_HASH_SIZE) + 64);
-	st.level_buf_size = sizeof(struct level_buf) +
-	                    (4 * IGZIP_K + 4 * 4 * IGZIP_K + 2 * IGZIP_LVL3_HASH_SIZE) + 64;
+	st.level_buf = malloc(524288);
+	st.level_buf_size = 524288;   /* ≥ isal's ISAL_DEF_LVL3_DEFAULT (348160): the
+	                                 level-3 hash-map working set the public header
+	                                 sizes via ISAL_DEF_LVL3_REQ; isal-rs allocates
+	                                 the 348160 constant for its own wrapper. */
 	int rc = isal_deflate_stateless(&st);
 	if (rc != COMP_OK) die("isal_deflate_stateless", rc);
 	return st.total_out;
