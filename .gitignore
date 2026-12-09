@@ -101,3 +101,8 @@ target-*/
 
 # Session-local scratch (A/B binaries, probe corpora, chrome traces).
 .review-tmp/
+
+# Stray experiment artifacts (never commit build caches or extracted toolchains).
+.rel-*/
+.trel-*/
+external/_autotools/
