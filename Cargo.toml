@@ -124,6 +124,16 @@ trace = []  # Enable decode tracing instrumentation
 # measurement is a fresh fulcrum subcommand using the SAME in-process-gzippy
 # path dependency the macOS `macmeasure` family already uses (fulcrum's
 # `Cargo.toml`), not a resurrection of this file.
+# ── ADVERSARIAL competitor grid (2026-12-09, bench-only) ─────────────────────
+# The confidence-audit's skipped-engine surface: zlib-rs (the Rust zlib
+# rewrite), miniz_oxide through a DEFAULT-features flate2 (rust_backend,
+# different lib from the zlib-ng build above), the newest libdeflate in the
+# published crate (1.27 vs the audited 1.25), and the pure-Rust bzip2 decode
+# lane. The deps live in [dev-dependencies] (cargo does not allow optional
+# dev-deps) and are referenced ONLY by examples/adversarial_grid.rs, whose
+# required-features gate keeps that example out of default all-target
+# builds; the driver scripts name the CLI competitor binaries via env.
+advanchors = []
 coz = ["dep:fulcrum", "fulcrum/coz"]
 profile = []  # Enable timing profiler (adds overhead, only use for profiling)
 debug_decode = []  # Log decode operations around DEBUG_POS (e.g., DEBUG_POS=124088477)
@@ -529,6 +539,12 @@ predicates = "3.0"
 # features (rand-based generation + shrinking); no extra transitive C deps.
 proptest = "1"
 flate2 = { version = "1.0", default-features = false, features = ["zlib-ng"] }
+# Adversarial competitor grid dev-deps (bench-only; see the `advanchors`
+# feature above): the engines the 2026-12-08 confidence audit skipped.
+bzip2-rs = "0.1.2"
+zlib-rs = "0.6.9"
+libdeflater27 = { path = "vendor/libdeflater-1.27.0" }
+miniz_oxide = "0.9.1"
 # gzippy-inflate dev-dependency REMOVED 2026-07-25: its sole consumer was
 # `examples/testbed_silesia.rs` (deleted as a superseded/abandoned Route C
 # dynasm exploration — see the `route-c-dynasm` feature comment above). The
@@ -554,6 +570,13 @@ required-features = ["split-probe"]
 [[example]]
 name = "confidence_grid"
 required-features = ["ffi-anchor"]
+
+# Adversarial competitor grid harness (bench-only, 2026-12-09): zlib-rs,
+# miniz_oxide (default flate2), libdeflate 1.27 (+1.25 same-window arm) and
+# the pure-Rust bzip2 lane. Requires the `advanchors` feature.
+[[example]]
+name = "adversarial_grid"
+required-features = ["advanchors"]
 
 [[bench]]
 name = "inflate_isal_vs_pure_rust"
