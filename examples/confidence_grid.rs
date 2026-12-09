@@ -462,10 +462,7 @@ fn run_once(args: &Args, data: &[u8], out: &mut Vec<u8>) -> usize {
         (Section::DecZlib, Codec::Isal) => {
             isal::decompress_into(data, out, isal::Codec::Zlib).unwrap()
         }
-        (
-            Section::EncGzip | Section::EncDeflate | Section::EncZlib,
-            Codec::Isal,
-        ) => {
+        (Section::EncGzip | Section::EncDeflate | Section::EncZlib, Codec::Isal) => {
             let codec = match args.section {
                 Section::EncGzip => isal::Codec::Gzip,
                 Section::EncZlib => isal::Codec::Zlib,
@@ -605,8 +602,7 @@ fn run_once(args: &Args, data: &[u8], out: &mut Vec<u8>) -> usize {
         }
         (Section::EncDeflate, Codec::Miniz) => {
             let flags = unsafe {
-                mzffi::tdefl_create_comp_flags_from_zip_params(level.min(10) as i32, -15, 0)
-                    as i32
+                mzffi::tdefl_create_comp_flags_from_zip_params(level.min(10) as i32, -15, 0) as i32
             };
             let n = unsafe {
                 mzffi::tdefl_compress_mem_to_mem(
@@ -638,8 +634,7 @@ fn run_once(args: &Args, data: &[u8], out: &mut Vec<u8>) -> usize {
             // miniz has NO gzip container: 10-B RFC header + tdefl raw +
             // CRC32/ISIZE trailer (mz_crc32 is provided by miniz).
             let flags = unsafe {
-                mzffi::tdefl_create_comp_flags_from_zip_params(level.min(10) as i32, -15, 0)
-                    as i32
+                mzffi::tdefl_create_comp_flags_from_zip_params(level.min(10) as i32, -15, 0) as i32
             };
             let hdr: [u8; 10] = [0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff];
             let n = unsafe {
@@ -695,10 +690,8 @@ fn run_once(args: &Args, data: &[u8], out: &mut Vec<u8>) -> usize {
         }
         (Section::EncZlib, Codec::Zlibng) => {
             out.clear();
-            let mut e = flate2::write::ZlibEncoder::new(
-                &mut *out,
-                flate2::Compression::new(level.min(9)),
-            );
+            let mut e =
+                flate2::write::ZlibEncoder::new(&mut *out, flate2::Compression::new(level.min(9)));
             e.write_all(data).unwrap();
             let _ = e.finish().unwrap();
             out.len()
@@ -770,7 +763,8 @@ fn main() {
     // Warmup + the `--check` correctness pass.
     let n0 = run_once(&args, &data, &mut out);
     if let Some(expect_path) = &args.check {
-        let want = std::fs::read(expect_path).unwrap_or_else(|e| panic!("read {}: {e}", expect_path));
+        let want =
+            std::fs::read(expect_path).unwrap_or_else(|e| panic!("read {}: {e}", expect_path));
         assert_eq!(
             &want[..],
             &out[..n0],
@@ -778,7 +772,12 @@ fn main() {
             args.section.name(),
             args.codec.name()
         );
-        eprintln!("check OK: {} {} == {}", args.section.name(), args.codec.name(), expect_path);
+        eprintln!(
+            "check OK: {} {} == {}",
+            args.section.name(),
+            args.codec.name(),
+            expect_path
+        );
     }
 
     // Measured iterations → TSV.
