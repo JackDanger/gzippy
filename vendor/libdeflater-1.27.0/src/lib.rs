@@ -61,44 +61,42 @@
 //! [`zlib_compress_bound`]: struct.Compressor.html#method.zlib_compress_bound
 //! [`gzip_compress_bound`]: struct.Compressor.html#method.gzip_compress_bound
 
+use libdeflate_sys::{
+    libdeflate_adler32, libdeflate_compressor, libdeflate_crc32, libdeflate_decompressor,
+    libdeflate_deflate_compress, libdeflate_deflate_compress_bound, libdeflate_deflate_decompress,
+    libdeflate_free_compressor, libdeflate_free_decompressor, libdeflate_gzip_compress,
+    libdeflate_gzip_compress_bound, libdeflate_gzip_decompress, libdeflate_result,
+    libdeflate_result_LIBDEFLATE_BAD_DATA, libdeflate_result_LIBDEFLATE_INSUFFICIENT_SPACE,
+    libdeflate_result_LIBDEFLATE_SUCCESS, libdeflate_zlib_compress, libdeflate_zlib_compress_bound,
+    libdeflate_zlib_decompress,
+};
 use std::error::Error;
 use std::fmt;
 use std::ptr::NonNull;
-use libdeflate_sys::{libdeflate_decompressor,
-                            libdeflate_free_decompressor,
-                            libdeflate_gzip_decompress,
-                            libdeflate_zlib_decompress,
-                            libdeflate_deflate_decompress,
-                            libdeflate_result,
-                            libdeflate_result_LIBDEFLATE_SUCCESS,
-                            libdeflate_result_LIBDEFLATE_BAD_DATA,
-                            libdeflate_result_LIBDEFLATE_INSUFFICIENT_SPACE,
-                            libdeflate_compressor,
-                            libdeflate_deflate_compress_bound,
-                            libdeflate_deflate_compress,
-                            libdeflate_zlib_compress_bound,
-                            libdeflate_zlib_compress,
-                            libdeflate_gzip_compress_bound,
-                            libdeflate_gzip_compress,
-                            libdeflate_free_compressor,
-                            libdeflate_crc32,
-                            libdeflate_adler32};
 
 #[cfg(feature = "use_rust_alloc")]
 mod malloc_wrapper;
 
 unsafe fn alloc_compressor(compression_level: std::os::raw::c_int) -> *mut libdeflate_compressor {
     #[cfg(feature = "use_rust_alloc")]
-    { libdeflate_sys::libdeflate_alloc_compressor_ex(compression_level, &malloc_wrapper::OPTIONS) }
+    {
+        libdeflate_sys::libdeflate_alloc_compressor_ex(compression_level, &malloc_wrapper::OPTIONS)
+    }
     #[cfg(not(feature = "use_rust_alloc"))]
-    { libdeflate_sys::libdeflate_alloc_compressor(compression_level) }
+    {
+        libdeflate_sys::libdeflate_alloc_compressor(compression_level)
+    }
 }
 
 unsafe fn alloc_decompressor() -> *mut libdeflate_decompressor {
     #[cfg(feature = "use_rust_alloc")]
-    { libdeflate_sys::libdeflate_alloc_decompressor_ex(&malloc_wrapper::OPTIONS) }
+    {
+        libdeflate_sys::libdeflate_alloc_decompressor_ex(&malloc_wrapper::OPTIONS)
+    }
     #[cfg(not(feature = "use_rust_alloc"))]
-    { libdeflate_sys::libdeflate_alloc_decompressor() }
+    {
+        libdeflate_sys::libdeflate_alloc_decompressor()
+    }
 }
 
 /// A `libdeflate` decompressor that can inflate DEFLATE, zlib, or
@@ -146,13 +144,12 @@ impl Default for Decompressor {
 
 #[allow(non_upper_case_globals)]
 impl Decompressor {
-
     /// Returns a newly constructed instance of a `Decompressor`.
     pub fn new() -> Decompressor {
         unsafe {
             let ptr = alloc_decompressor();
             if let Some(ptr) = NonNull::new(ptr) {
-                Decompressor{ p: ptr }
+                Decompressor { p: ptr }
             } else {
                 panic!("libdeflate_alloc_decompressor returned NULL: out of memory");
             }
@@ -165,30 +162,29 @@ impl Decompressor {
     /// decompressed bytes written into `out`, or an error (see
     /// [`DecompressionError`](enum.DecompressionError.html) for error
     /// cases).
-    pub fn gzip_decompress(&mut self,
-                           gz_data: &[u8],
-                           out: &mut [u8]) -> DecompressionResult<usize> {
+    pub fn gzip_decompress(
+        &mut self,
+        gz_data: &[u8],
+        out: &mut [u8],
+    ) -> DecompressionResult<usize> {
         unsafe {
             let mut out_nbytes = 0;
             let in_ptr = gz_data.as_ptr() as *const std::ffi::c_void;
             let out_ptr = out.as_mut_ptr() as *mut std::ffi::c_void;
-            let ret: libdeflate_result =
-                libdeflate_gzip_decompress(self.p.as_ptr(),
-                                           in_ptr,
-                                           gz_data.len(),
-                                           out_ptr,
-                                           out.len(),
-                                           &mut out_nbytes);
+            let ret: libdeflate_result = libdeflate_gzip_decompress(
+                self.p.as_ptr(),
+                in_ptr,
+                gz_data.len(),
+                out_ptr,
+                out.len(),
+                &mut out_nbytes,
+            );
             match ret {
-                libdeflate_result_LIBDEFLATE_SUCCESS => {
-                    Ok(out_nbytes)
-                },
-                libdeflate_result_LIBDEFLATE_BAD_DATA => {
-                    Err(DecompressionError::BadData)
-                },
+                libdeflate_result_LIBDEFLATE_SUCCESS => Ok(out_nbytes),
+                libdeflate_result_LIBDEFLATE_BAD_DATA => Err(DecompressionError::BadData),
                 libdeflate_result_LIBDEFLATE_INSUFFICIENT_SPACE => {
                     Err(DecompressionError::InsufficientSpace)
-                },
+                }
                 _ => {
                     panic!("libdeflate_gzip_decompress returned an unknown error type: this is an internal bug that **must** be fixed");
                 }
@@ -202,31 +198,30 @@ impl Decompressor {
     /// decompressed bytes written into `out`, or an error (see
     /// [`DecompressionError`](enum.DecompressionError.html) for error
     /// cases).
-    pub fn zlib_decompress(&mut self,
-                           zlib_data: &[u8],
-                           out: &mut [u8]) -> DecompressionResult<usize> {
+    pub fn zlib_decompress(
+        &mut self,
+        zlib_data: &[u8],
+        out: &mut [u8],
+    ) -> DecompressionResult<usize> {
         unsafe {
             let mut out_nbytes = 0;
             let in_ptr = zlib_data.as_ptr() as *const std::ffi::c_void;
             let out_ptr = out.as_mut_ptr() as *mut std::ffi::c_void;
-            let ret: libdeflate_result =
-                libdeflate_zlib_decompress(self.p.as_ptr(),
-                                           in_ptr,
-                                           zlib_data.len(),
-                                           out_ptr,
-                                           out.len(),
-                                           &mut out_nbytes);
+            let ret: libdeflate_result = libdeflate_zlib_decompress(
+                self.p.as_ptr(),
+                in_ptr,
+                zlib_data.len(),
+                out_ptr,
+                out.len(),
+                &mut out_nbytes,
+            );
 
             match ret {
-                libdeflate_result_LIBDEFLATE_SUCCESS => {
-                    Ok(out_nbytes)
-                },
-                libdeflate_result_LIBDEFLATE_BAD_DATA => {
-                    Err(DecompressionError::BadData)
-                },
+                libdeflate_result_LIBDEFLATE_SUCCESS => Ok(out_nbytes),
+                libdeflate_result_LIBDEFLATE_BAD_DATA => Err(DecompressionError::BadData),
                 libdeflate_result_LIBDEFLATE_INSUFFICIENT_SPACE => {
                     Err(DecompressionError::InsufficientSpace)
-                },
+                }
                 _ => {
                     panic!("libdeflate_zlib_decompress returned an unknown error type: this is an internal bug that **must** be fixed");
                 }
@@ -240,31 +235,30 @@ impl Decompressor {
     /// decompressed bytes written into `out`, or an error (see
     /// [`DecompressionError`](enum.DecompressionError.html) for error
     /// cases).
-    pub fn deflate_decompress(&mut self,
-                              deflate_data: &[u8],
-                              out: &mut [u8]) -> DecompressionResult<usize> {
+    pub fn deflate_decompress(
+        &mut self,
+        deflate_data: &[u8],
+        out: &mut [u8],
+    ) -> DecompressionResult<usize> {
         unsafe {
             let mut out_nbytes = 0;
             let in_ptr = deflate_data.as_ptr() as *const std::ffi::c_void;
             let out_ptr = out.as_mut_ptr() as *mut std::ffi::c_void;
-            let ret: libdeflate_result =
-                libdeflate_deflate_decompress(self.p.as_ptr(),
-                                              in_ptr,
-                                              deflate_data.len(),
-                                              out_ptr,
-                                              out.len(),
-                                              &mut out_nbytes);
+            let ret: libdeflate_result = libdeflate_deflate_decompress(
+                self.p.as_ptr(),
+                in_ptr,
+                deflate_data.len(),
+                out_ptr,
+                out.len(),
+                &mut out_nbytes,
+            );
 
             match ret {
-                libdeflate_result_LIBDEFLATE_SUCCESS => {
-                    Ok(out_nbytes)
-                },
-                libdeflate_result_LIBDEFLATE_BAD_DATA => {
-                    Err(DecompressionError::BadData)
-                },
+                libdeflate_result_LIBDEFLATE_SUCCESS => Ok(out_nbytes),
+                libdeflate_result_LIBDEFLATE_BAD_DATA => Err(DecompressionError::BadData),
                 libdeflate_result_LIBDEFLATE_INSUFFICIENT_SPACE => {
                     Err(DecompressionError::InsufficientSpace)
-                },
+                }
                 _ => {
                     panic!("libdeflate_deflate_decompress returned an unknown error type: this is an internal bug that **must** be fixed");
                 }
@@ -283,7 +277,7 @@ impl Drop for Decompressor {
 
 /// Raw numeric values of compression levels that are accepted by libdeflate
 const MIN_COMPRESSION_LVL: i32 = 0;
-const DEFAULT_COMPRESSION_LVL : i32 = 6;
+const DEFAULT_COMPRESSION_LVL: i32 = 6;
 const MAX_COMPRESSION_LVL: i32 = 12;
 
 /// Compression level used by a [`Compressor`](struct.Compressor.html)
@@ -414,7 +408,6 @@ impl Default for Compressor {
 }
 
 impl Compressor {
-
     /// Returns a newly constructed `Compressor` that compresses data
     /// with the supplied
     /// [`CompressionLvl`](struct.CompressionLvl.html)
@@ -422,7 +415,7 @@ impl Compressor {
         unsafe {
             let ptr = alloc_compressor(lvl.0 as _);
             if let Some(ptr) = NonNull::new(ptr) {
-                Compressor{ p: ptr }
+                Compressor { p: ptr }
             } else {
                 panic!("libdeflate_alloc_compressor returned NULL: out of memory");
             }
@@ -435,27 +428,29 @@ impl Compressor {
     /// possible compression ratio (i.e. assumes the data cannot be
     /// compressed), format overhead, etc.
     pub fn deflate_compress_bound(&mut self, n_bytes: usize) -> usize {
-        unsafe {
-            libdeflate_deflate_compress_bound(self.p.as_ptr(), n_bytes)
-        }
+        unsafe { libdeflate_deflate_compress_bound(self.p.as_ptr(), n_bytes) }
     }
 
     /// Compresses `in_raw_data` as
     /// [`deflate`](https://tools.ietf.org/html/rfc1951) data, writing
     /// the data into `out_deflate_data`. Returns the number of bytes
     /// written into `out_deflate_data`.
-    pub fn deflate_compress(&mut self,
-                            in_raw_data: &[u8],
-                            out_deflate_data: &mut [u8]) -> CompressionResult<usize> {
+    pub fn deflate_compress(
+        &mut self,
+        in_raw_data: &[u8],
+        out_deflate_data: &mut [u8],
+    ) -> CompressionResult<usize> {
         unsafe {
             let in_ptr = in_raw_data.as_ptr() as *const std::ffi::c_void;
             let out_ptr = out_deflate_data.as_mut_ptr() as *mut std::ffi::c_void;
 
-            let sz = libdeflate_deflate_compress(self.p.as_ptr(),
-                                                 in_ptr,
-                                                 in_raw_data.len(),
-                                                 out_ptr,
-                                                 out_deflate_data.len());
+            let sz = libdeflate_deflate_compress(
+                self.p.as_ptr(),
+                in_ptr,
+                in_raw_data.len(),
+                out_ptr,
+                out_deflate_data.len(),
+            );
 
             if sz != 0 {
                 Ok(sz)
@@ -471,27 +466,29 @@ impl Compressor {
     /// possible compression ratio (i.e. assumes the data cannot be
     /// compressed), format overhead, etc.
     pub fn zlib_compress_bound(&mut self, n_bytes: usize) -> usize {
-        unsafe {
-            libdeflate_zlib_compress_bound(self.p.as_ptr(), n_bytes)
-        }
+        unsafe { libdeflate_zlib_compress_bound(self.p.as_ptr(), n_bytes) }
     }
 
     /// Compresses `in_raw_data` as
     /// [`zlib`](https://www.ietf.org/rfc/rfc1950.txt) data, writing
     /// the data into `out_zlib_data`. Returns the number of bytes
     /// written into `out_zlib_data`.
-    pub fn zlib_compress(&mut self,
-                         in_raw_data: &[u8],
-                         out_zlib_data: &mut [u8]) -> CompressionResult<usize> {
+    pub fn zlib_compress(
+        &mut self,
+        in_raw_data: &[u8],
+        out_zlib_data: &mut [u8],
+    ) -> CompressionResult<usize> {
         unsafe {
             let in_ptr = in_raw_data.as_ptr() as *const std::ffi::c_void;
             let out_ptr = out_zlib_data.as_mut_ptr() as *mut std::ffi::c_void;
 
-            let sz = libdeflate_zlib_compress(self.p.as_ptr(),
-                                              in_ptr,
-                                              in_raw_data.len(),
-                                              out_ptr,
-                                              out_zlib_data.len());
+            let sz = libdeflate_zlib_compress(
+                self.p.as_ptr(),
+                in_ptr,
+                in_raw_data.len(),
+                out_ptr,
+                out_zlib_data.len(),
+            );
 
             if sz != 0 {
                 Ok(sz)
@@ -507,27 +504,29 @@ impl Compressor {
     /// possible compression ratio (i.e. assumes the data cannot be
     /// compressed), format overhead, etc.
     pub fn gzip_compress_bound(&mut self, n_bytes: usize) -> usize {
-        unsafe {
-            libdeflate_gzip_compress_bound(self.p.as_ptr(), n_bytes)
-        }
+        unsafe { libdeflate_gzip_compress_bound(self.p.as_ptr(), n_bytes) }
     }
 
     /// Compresses `in_raw_data` as
     /// [`gzip`](https://tools.ietf.org/html/rfc1952) data, writing
     /// the data into `out_gzip_data`. Returns the number of bytes
     /// written into `out_gzip_data`.
-    pub fn gzip_compress(&mut self,
-                         in_raw_data: &[u8],
-                         out_gzip_data: &mut [u8]) -> CompressionResult<usize> {
+    pub fn gzip_compress(
+        &mut self,
+        in_raw_data: &[u8],
+        out_gzip_data: &mut [u8],
+    ) -> CompressionResult<usize> {
         unsafe {
             let in_ptr = in_raw_data.as_ptr() as *const std::ffi::c_void;
             let out_ptr = out_gzip_data.as_mut_ptr() as *mut std::ffi::c_void;
 
-            let sz = libdeflate_gzip_compress(self.p.as_ptr(),
-                                              in_ptr,
-                                              in_raw_data.len(),
-                                              out_ptr,
-                                              out_gzip_data.len());
+            let sz = libdeflate_gzip_compress(
+                self.p.as_ptr(),
+                in_ptr,
+                in_raw_data.len(),
+                out_ptr,
+                out_gzip_data.len(),
+            );
 
             if sz != 0 {
                 Ok(sz)
@@ -572,9 +571,11 @@ impl Crc {
     /// Update the CRC with the bytes in `data`
     pub fn update(&mut self, data: &[u8]) {
         unsafe {
-            self.val = libdeflate_crc32(self.val,
-                                        data.as_ptr() as *const core::ffi::c_void,
-                                        data.len());
+            self.val = libdeflate_crc32(
+                self.val,
+                data.as_ptr() as *const core::ffi::c_void,
+                data.len(),
+            );
         }
     }
 
@@ -618,12 +619,13 @@ impl Adler32 {
     }
     /// Update the Adler32 with the bytes in `data`
     pub fn update(&mut self, data: &[u8]) {
-        unsafe
-            {
-                self.val = libdeflate_adler32(self.val,
-                                              data.as_ptr() as *const core::ffi::c_void,
-                                              data.len());
-            }
+        unsafe {
+            self.val = libdeflate_adler32(
+                self.val,
+                data.as_ptr() as *const core::ffi::c_void,
+                data.len(),
+            );
+        }
     }
     /// Returns the current Adler32 checksum
     pub const fn sum(&self) -> u32 {
@@ -635,7 +637,7 @@ impl Adler32 {
 /// Note: this is a one-shot method that requires all data
 /// up-front. Developers wanting to compute a rolling adler32 from
 /// (e.g.) a stream should use [`Adler32`](struct.Adler32.html)
-pub fn adler32(data:&[u8]) -> u32 {
+pub fn adler32(data: &[u8]) -> u32 {
     let mut adler32 = Adler32::new();
     adler32.update(data);
     adler32.sum()

@@ -53,7 +53,10 @@ impl Section {
         }
     }
     fn decode(self) -> bool {
-        matches!(self, Section::DecGzip | Section::DecDeflate | Section::DecZlib | Section::DecBzip2)
+        matches!(
+            self,
+            Section::DecGzip | Section::DecDeflate | Section::DecZlib | Section::DecBzip2
+        )
     }
 }
 
@@ -88,7 +91,9 @@ struct Args {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: advgrid <SECTION> <CODEC> --input F [--level N] [--iters N] [--out N] [--check F]");
+    eprintln!(
+        "usage: advgrid <SECTION> <CODEC> --input F [--level N] [--iters N] [--out N] [--check F]"
+    );
     std::process::exit(2)
 }
 
@@ -135,7 +140,6 @@ fn parse() -> Args {
     args
 }
 
-
 /// Strip a gzip header (RFC 1952): identical parse the audited harness
 /// (examples/confidence_grid.rs:miniz arm) performs for the C-miniz arm.
 fn gzip_header_len(data: &[u8]) -> usize {
@@ -147,11 +151,15 @@ fn gzip_header_len(data: &[u8]) -> usize {
         p += 2 + xlen;
     }
     if flg & 0x08 != 0 {
-        while data[p] != 0 { p += 1; }
+        while data[p] != 0 {
+            p += 1;
+        }
         p += 1;
     }
     if flg & 0x10 != 0 {
-        while data[p] != 0 { p += 1; }
+        while data[p] != 0 {
+            p += 1;
+        }
         p += 1;
     }
     if flg & 0x02 != 0 {
@@ -176,7 +184,11 @@ fn validate_cell(section: Section, codec: Codec) -> Result<(), String> {
         (_, Codec::Bzip2rs) => false,
         _ => true,
     };
-    if ok { Ok(()) } else { Err(format!("N/A cell {section:?} {codec:?}")) }
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("N/A cell {section:?} {codec:?}"))
+    }
 }
 
 /// One measured step. Fresh competitor state per call; `out` is the shared,
@@ -186,7 +198,9 @@ fn run_once(args: &Args, data: &[u8], out: &mut Vec<u8>) -> usize {
     match (args.section, args.codec) {
         // ═══ zlib-rs 0.6.9 (the Rust zlib rewrite, slice one-shots) ════════
         (Section::DecGzip | Section::DecDeflate | Section::DecZlib, Codec::Zlibrs) => {
-            let cfg = zlib_rs::InflateConfig { window_bits: zlibrs_wbits(args.section) };
+            let cfg = zlib_rs::InflateConfig {
+                window_bits: zlibrs_wbits(args.section),
+            };
             let (written, rc) = zlib_rs::decompress_slice(out, data, cfg);
             assert!(rc == zlib_rs::ReturnCode::Ok, "zlibrs inflate rc={rc:?}");
             written.len()
@@ -251,32 +265,35 @@ fn run_once(args: &Args, data: &[u8], out: &mut Vec<u8>) -> usize {
         // ═══ libdeflater 1.27.0 / 1.25.2 (libdeflate 1.27 / 1.25 static) ═══
         (Section::DecGzip, Codec::Libdeflate127) => {
             let mut d = ld127::Decompressor::new();
-            d.gzip_decompress(data, out).expect("libdeflate 1.27 gzip decode")
+            d.gzip_decompress(data, out)
+                .expect("libdeflate 1.27 gzip decode")
         }
-                (Section::DecDeflate, Codec::Libdeflate127) => {
+        (Section::DecDeflate, Codec::Libdeflate127) => {
             let mut d = ld127::Decompressor::new();
-            d.deflate_decompress(data, out).expect("libdeflate 1.27 raw decode")
+            d.deflate_decompress(data, out)
+                .expect("libdeflate 1.27 raw decode")
         }
-                (Section::DecZlib, Codec::Libdeflate127) => {
+        (Section::DecZlib, Codec::Libdeflate127) => {
             let mut d = ld127::Decompressor::new();
-            d.zlib_decompress(data, out).expect("libdeflate 1.27 zlib decode")
+            d.zlib_decompress(data, out)
+                .expect("libdeflate 1.27 zlib decode")
         }
-                (Section::EncGzip, Codec::Libdeflate127) => {
+        (Section::EncGzip, Codec::Libdeflate127) => {
             let lvl = ld127::CompressionLvl::new(level.min(12)).unwrap();
             let mut c = ld127::Compressor::new(lvl);
             c.gzip_compress(data, out).unwrap()
         }
-                (Section::EncDeflate, Codec::Libdeflate127) => {
+        (Section::EncDeflate, Codec::Libdeflate127) => {
             let lvl = ld127::CompressionLvl::new(level.min(12)).unwrap();
             let mut c = ld127::Compressor::new(lvl);
             c.deflate_compress(data, out).unwrap()
         }
-                (Section::EncZlib, Codec::Libdeflate127) => {
+        (Section::EncZlib, Codec::Libdeflate127) => {
             let lvl = ld127::CompressionLvl::new(level.min(12)).unwrap();
             let mut c = ld127::Compressor::new(lvl);
             c.zlib_compress(data, out).unwrap()
         }
-        
+
         // ═══ bzip2-rs 0.1.2 (pure-Rust decoder; dec-bzip2 only) ════════════
         (Section::DecBzip2, Codec::Bzip2rs) => {
             out.clear();
@@ -290,7 +307,11 @@ fn run_once(args: &Args, data: &[u8], out: &mut Vec<u8>) -> usize {
 
 fn out_cap(section: Section, in_len: usize, out_hint: usize) -> usize {
     if section.decode() {
-        if out_hint > 0 { out_hint } else { in_len.saturating_mul(16).saturating_add(1 << 16) }
+        if out_hint > 0 {
+            out_hint
+        } else {
+            in_len.saturating_mul(16).saturating_add(1 << 16)
+        }
     } else {
         in_len.saturating_mul(2).saturating_add(1 << 20)
     }
@@ -319,8 +340,19 @@ fn main() {
     if let Some(expect) = &args.check {
         // Decode rows: expect depref = the RAW file (we pass its path).
         let want = std::fs::read(expect).unwrap_or_else(|e| panic!("read {expect}: {e}"));
-        assert_eq!(&want[..], &out[..n0], "advgrid decode mismatch {} {:?}", args.section.name(), args.codec.name());
-        eprintln!("check OK: {} {} == {}", args.section.name(), args.codec.name(), expect);
+        assert_eq!(
+            &want[..],
+            &out[..n0],
+            "advgrid decode mismatch {} {:?}",
+            args.section.name(),
+            args.codec.name()
+        );
+        eprintln!(
+            "check OK: {} {} == {}",
+            args.section.name(),
+            args.codec.name(),
+            expect
+        );
     }
 
     for i in 1..=args.iters {
