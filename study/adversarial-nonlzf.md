@@ -363,6 +363,14 @@ cargo test --release                                          → 41× `test res
 sh scripts/audit/adversarial-checks.sh                        → ALL CHECKS PASS (x5 window entries; log banked)
 cargo build --release --features advanchors,ffi-anchor --example adversarial_grid → green
 ```
+Remote CI on this branch (run 48343907701 = HEAD ed987ef7, PR #495): **completed / success** —
+Build & Test (linux arm64, linux x86_64, macos arm64, macos x86_64), Integration (correctness),
+Anatomy & canary, Lint, all pass. The one red with a green run is
+`Ir ratchets (valgrind, informational)` — `continue-on-error` by design
+(`ci.yml` valgrind-ir comment: *"Read a red X here as 're-measure on
+trainer', never as a merge verdict"*; the trainer pins are not portable
+to shared runners).
+
 Production-path identity: this branch touches NO `src/**` file and NO
 `build.rs` cfg (the diff is examples/, scripts/audit/, study/,
 Cargo.toml [features]/[dev-dependencies]/[[example]], Cargo.lock, and the
