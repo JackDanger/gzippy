@@ -1,0 +1,1065 @@
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.6	1	6435834	1541928	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.6	2	6381081	1541928	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.6	3	6344400	1541928	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.6	4	6351644	1541928	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.6	5	6364926	1541928	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.6	1	6460600	1541928	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.6	2	6457939	1541928	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.6	3	6349735	1541928	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.6	4	6359769	1541928	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.6	5	6394085	1541928	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.6	1	5599193	1541928	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.6	2	5620465	1541928	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.6	3	5568047	1541928	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.6	4	5537118	1541928	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.6	5	5534548	1541928	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.6	1	13331781	1541928	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.6	2	13322370	1541928	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.6	3	13330655	1541928	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.6	4	13356369	1541928	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.6	5	13343825	1541928	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.6	1	13557179	1541928	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.6	2	13519990	1541928	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.6	3	13492507	1541928	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.6	4	13535290	1541928	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.6	5	13584785	1541928	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.6	1	8810748	1541928	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.6	2	8800044	1541928	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.6	3	8796100	1541928	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.6	4	8806600	1541928	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.6	5	8787332	1541928	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.6	1	11100651	1541928	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.6	2	11110281	1541928	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.6	3	11086733	1541928	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.6	4	11070035	1541928	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.6	5	11054794	1541928	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.6	1	6501710	1554173	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.6	2	6489025	1554173	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.6	3	6479918	1554173	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.6	4	6487720	1554173	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.6	5	6480668	1554173	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.6	1	6609145	1554173	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.6	2	6638778	1554173	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.6	3	6523621	1554173	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.6	4	6487659	1554173	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.6	5	6466926	1554173	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.6	1	5678473	1554173	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.6	2	5681367	1554173	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.6	3	5670563	1554173	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.6	4	5671619	1554173	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.6	5	5652077	1554173	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.6	1	13566143	1554173	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.6	2	13524235	1554173	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.6	3	13616766	1554173	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.6	4	13550140	1554173	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.6	5	13546775	1554173	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.6	1	13772717	1554173	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.6	2	13746256	1554173	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.6	3	13770987	1554173	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.6	4	13715916	1554173	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.6	5	13752780	1554173	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.6	1	9034037	1554173	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.6	2	9029976	1554173	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.6	3	9019452	1554173	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.6	4	9018411	1554173	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.6	5	9009694	1554173	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.6	1	11355194	1554173	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.6	2	11349090	1554173	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.6	3	11331449	1554173	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.6	4	11325484	1554173	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.6	5	11335089	1554173	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.6	1	6417443	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.6	2	6436115	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.6	3	6372144	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.6	4	6336129	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.6	5	6334199	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.6	1	6389438	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.6	2	6319117	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.6	3	6302960	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.6	4	6336587	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.6	5	6336097	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.6	1	5988015	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.6	2	5974077	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.6	3	5963947	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.6	4	5962044	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.6	5	5959227	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.6	1	14723858	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.6	2	14715420	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.6	3	14628559	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.6	4	14717746	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.6	5	14642181	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.6	1	15740914	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.6	2	15726507	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.6	3	15719016	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.6	4	15734094	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.6	5	15755705	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.6	1	9718578	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.6	2	9698290	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.6	3	9690468	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.6	4	9719383	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.6	5	9716614	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.6	1	12628982	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.6	2	12617022	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.6	3	12693714	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.6	4	12599387	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.6	5	12598308	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.6	1	5164245	1592575	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.6	2	5093956	1592575	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.6	3	5097483	1592575	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.6	4	5084648	1592575	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.6	5	5093214	1592575	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.6	1	5229115	1592575	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.6	2	5093928	1592575	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.6	3	5080785	1592575	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.6	4	5068453	1592575	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.6	5	5051813	1592575	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.6	1	4605291	1592575	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.6	2	4528248	1592575	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.6	3	4532966	1592575	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.6	4	4523768	1592575	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.6	5	4520592	1592575	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.6	1	11286710	1592575	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.6	2	11242477	1592575	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.6	3	11281848	1592575	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.6	4	11280340	1592575	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.6	5	11268700	1592575	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.6	1	12385836	1592575	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.6	2	12374113	1592575	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.6	3	12375989	1592575	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.6	4	12365327	1592575	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.6	5	12380495	1592575	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.6	1	7400951	1592575	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.6	2	7385334	1592575	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.6	3	7382417	1592575	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.6	4	7417768	1592575	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.6	5	7389925	1592575	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.6	1	9906728	1592575	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.6	2	9925592	1592575	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.6	3	9886493	1592575	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.6	4	9899071	1592575	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.6	5	9857983	1592575	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.6	1	5141258	1582693	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.6	2	5074921	1582693	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.6	3	5091976	1582693	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.6	4	5089825	1582693	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.6	5	5109298	1582693	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.6	1	5128497	1582693	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.6	2	5099839	1582693	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.6	3	5083171	1582693	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.6	4	5114781	1582693	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.6	5	5116122	1582693	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.6	1	4570759	1582693	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.6	2	4553913	1582693	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.6	3	4550342	1582693	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.6	4	4540892	1582693	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.6	5	4565170	1582693	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.6	1	11239801	1582693	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.6	2	11183392	1582693	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.6	3	11207271	1582693	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.6	4	11264766	1582693	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.6	5	11215662	1582693	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.6	1	12226170	1582693	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.6	2	12223374	1582693	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.6	3	12258878	1582693	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.6	4	12287640	1582693	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.6	5	12259431	1582693	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.6	1	7406415	1582693	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.6	2	7422481	1582693	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.6	3	7424308	1582693	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.6	4	7396270	1582693	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.6	5	7391309	1582693	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.6	1	9672126	1582693	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.6	2	9696944	1582693	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.6	3	9666871	1582693	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.6	4	9664896	1582693	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.6	5	9644882	1582693	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.6	1	5380140	1606847	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.6	2	5353222	1606847	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.6	3	5392320	1606847	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.6	4	5431079	1606847	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.6	5	5384412	1606847	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.6	1	5435614	1606847	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.6	2	5523748	1606847	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.6	3	5397869	1606847	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.6	4	5327467	1606847	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.6	5	5434772	1606847	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.6	1	5005919	1606847	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.6	2	5045206	1606847	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.6	3	4951508	1606847	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.6	4	4934747	1606847	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.6	5	4912314	1606847	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.6	1	12227233	1606847	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.6	2	12224850	1606847	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.6	3	12238882	1606847	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.6	4	12287820	1606847	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.6	5	12198327	1606847	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.6	1	13159193	1606847	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.6	2	13070150	1606847	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.6	3	13082423	1606847	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.6	4	13045769	1606847	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.6	5	13045528	1606847	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.6	1	7915936	1606847	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.6	2	7887533	1606847	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.6	3	7901599	1606847	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.6	4	7936762	1606847	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.6	5	7881492	1606847	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.6	1	10188446	1606847	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.6	2	10220417	1606847	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.6	3	10229801	1606847	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.6	4	10212503	1606847	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.6	5	10199793	1606847	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.9	1	6506652	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.9	2	6471917	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.9	3	6433725	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.9	4	6475272	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.gzippy.9	5	6469746	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.9	1	6527970	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.9	2	6514255	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.9	3	6443762	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.9	4	6401315	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.gzippy.9	5	6395949	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.9	1	5692145	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.9	2	5667815	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.9	3	5646088	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.9	4	5663694	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.gzippy.9	5	5656665	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.9	1	13418436	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.9	2	13364947	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.9	3	13408798	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.9	4	13410798	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.gzippy.9	5	13389212	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.9	1	13440906	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.9	2	13408361	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.9	3	13414054	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.9	4	13402544	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.gzippy.9	5	13393902	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.9	1	8904942	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.9	2	8915728	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.9	3	8874547	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.9	4	8894348	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.gzippy.9	5	8894418	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.9	1	10838719	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.9	2	10866101	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.9	3	10890353	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.9	4	10842030	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.gzippy.9	5	10845036	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.9	1	6473431	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.9	2	6462670	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.9	3	6433232	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.9	4	6460530	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.libdeflate.9	5	6439537	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.9	1	6520930	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.9	2	6464350	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.9	3	6438917	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.9	4	6415354	1511558	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.libdeflate.9	5	6426778	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.9	1	5676926	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.9	2	5656021	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.9	3	5670704	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.9	4	5658922	1511558	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.libdeflate.9	5	5646904	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.9	1	13381706	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.9	2	13373014	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.9	3	13495391	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.9	4	13479099	1511558	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.libdeflate.9	5	13388130	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.9	1	13389699	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.9	2	13387764	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.9	3	13424537	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.9	4	13411157	1511558	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.libdeflate.9	5	13399016	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.9	1	8945679	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.9	2	8927223	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.9	3	8998824	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.9	4	8871269	1511558	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.libdeflate.9	5	8874934	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.9	1	10845569	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.9	2	10829418	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.9	3	10845190	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.9	4	10842949	1511558	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.libdeflate.9	5	10829879	1511558	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.9	1	6338060	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.9	2	6309560	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.9	3	6288617	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.9	4	6322225	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.isal.9	5	6291324	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.9	1	6363296	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.9	2	6336256	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.9	3	6315069	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.9	4	6366046	1909855	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.isal.9	5	6385388	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.9	1	5994211	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.9	2	5975789	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.9	3	5946328	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.9	4	5952382	1909855	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.isal.9	5	5983793	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.9	1	14705115	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.9	2	14612209	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.9	3	14698890	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.9	4	14693841	1909855	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.isal.9	5	14609384	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.9	1	15758159	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.9	2	15721775	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.9	3	15739234	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.9	4	15743239	1909855	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.isal.9	5	15753347	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.9	1	9728079	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.9	2	9719063	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.9	3	9714103	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.9	4	9712034	1909855	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.isal.9	5	9714497	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.9	1	12603939	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.9	2	12605931	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.9	3	12631934	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.9	4	12617909	1909855	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.isal.9	5	12599398	1909855	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.9	1	5306038	1550769	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.9	2	5263092	1550769	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.9	3	5294216	1550769	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.9	4	5218092	1550769	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlib.9	5	5203613	1550769	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.9	1	5231813	1550769	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.9	2	5185461	1550769	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.9	3	5177942	1550769	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.9	4	5179236	1550769	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlib.9	5	5181951	1550769	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.9	1	4680641	1550769	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.9	2	4680362	1550769	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.9	3	4646331	1550769	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.9	4	4660243	1550769	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlib.9	5	4661898	1550769	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.9	1	11355230	1550769	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.9	2	11381590	1550769	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.9	3	11404465	1550769	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.9	4	11372209	1550769	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlib.9	5	11399310	1550769	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.9	1	12263241	1550769	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.9	2	12236008	1550769	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.9	3	12208547	1550769	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.9	4	12204219	1550769	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlib.9	5	12192741	1550769	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.9	1	7503835	1550769	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.9	2	7510876	1550769	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.9	3	7514834	1550769	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.9	4	7483879	1550769	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlib.9	5	7498772	1550769	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.9	1	9670695	1550769	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.9	2	9642671	1550769	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.9	3	9649794	1550769	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.9	4	9635559	1550769	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlib.9	5	9625207	1550769	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.9	1	4950183	1561348	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.9	2	4977485	1561348	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.9	3	4986367	1561348	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.9	4	5012669	1561348	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.zlibng.9	5	5022025	1561348	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.9	1	5002487	1561348	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.9	2	4932014	1561348	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.9	3	4917603	1561348	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.9	4	4922358	1561348	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.zlibng.9	5	4993152	1561348	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.9	1	4447241	1561348	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.9	2	4394034	1561348	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.9	3	4384530	1561348	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.9	4	4381343	1561348	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.zlibng.9	5	4377284	1561348	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.9	1	10976193	1561348	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.9	2	10914929	1561348	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.9	3	10904296	1561348	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.9	4	10927437	1561348	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.zlibng.9	5	10964850	1561348	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.9	1	12092871	1561348	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.9	2	12080494	1561348	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.9	3	12089665	1561348	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.9	4	12081785	1561348	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.zlibng.9	5	12047468	1561348	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.9	1	7224886	1561348	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.9	2	7188688	1561348	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.9	3	7206989	1561348	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.9	4	7190135	1561348	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.zlibng.9	5	7194024	1561348	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.9	1	9476793	1561348	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.9	2	9467617	1561348	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.9	3	9446140	1561348	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.9	4	9439483	1561348	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.zlibng.9	5	9431397	1561348	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.9	1	5523475	1593883	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.9	2	5443327	1593883	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.9	3	5510354	1593883	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.9	4	5499733	1593883	6994357
+dec-gzip	gzippy	0	1	/tmp/audit-fixtures/gz.miniz.9	5	5460327	1593883	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.9	1	5543096	1593883	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.9	2	5518764	1593883	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.9	3	5467218	1593883	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.9	4	5450575	1593883	6994357
+dec-gzip	gzippy	0	4	/tmp/audit-fixtures/gz.miniz.9	5	5451760	1593883	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.9	1	5073697	1593883	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.9	2	5058484	1593883	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.9	3	5050990	1593883	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.9	4	5022631	1593883	6994357
+dec-gzip	libdeflate	0	1	/tmp/audit-fixtures/gz.miniz.9	5	5028180	1593883	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.9	1	12309528	1593883	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.9	2	12268503	1593883	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.9	3	12325701	1593883	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.9	4	12309482	1593883	6994357
+dec-gzip	isal	0	1	/tmp/audit-fixtures/gz.miniz.9	5	12322754	1593883	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.9	1	13158594	1593883	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.9	2	13184171	1593883	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.9	3	13162139	1593883	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.9	4	13177631	1593883	6994357
+dec-gzip	zlib	0	1	/tmp/audit-fixtures/gz.miniz.9	5	13198619	1593883	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.9	1	8091394	1593883	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.9	2	8063894	1593883	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.9	3	8052241	1593883	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.9	4	8045032	1593883	6994357
+dec-gzip	zlibng	0	1	/tmp/audit-fixtures/gz.miniz.9	5	8064975	1593883	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.9	1	10252367	1593883	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.9	2	10227538	1593883	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.9	3	10246452	1593883	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.9	4	10206283	1593883	6994357
+dec-gzip	miniz	0	1	/tmp/audit-fixtures/gz.miniz.9	5	10191666	1593883	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.gzippy.6	1	13130375	1541910	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.gzippy.6	2	12635238	1541910	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.gzippy.6	3	11179316	1541910	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.gzippy.6	4	11180711	1541910	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.gzippy.6	5	11061817	1541910	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.libdeflate.6	1	13458546	1554155	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.libdeflate.6	2	13018110	1554155	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.libdeflate.6	3	11421190	1554155	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.libdeflate.6	4	11468647	1554155	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.libdeflate.6	5	11554960	1554155	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.isal.6	1	8499462	1909837	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.isal.6	2	6577999	1909837	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.isal.6	3	6367479	1909837	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.isal.6	4	6388395	1909837	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.isal.6	5	6365293	1909837	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlib.6	1	11195602	1592557	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlib.6	2	11186753	1592557	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlib.6	3	9190426	1592557	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlib.6	4	9089809	1592557	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlib.6	5	9106111	1592557	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlibng.6	1	11125329	1582675	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlibng.6	2	10740596	1582675	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlibng.6	3	9110829	1582675	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlibng.6	4	9119628	1582675	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.zlibng.6	5	9129464	1582675	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.miniz.6	1	12077879	1606829	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.miniz.6	2	11916386	1606829	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.miniz.6	3	10094268	1606829	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.miniz.6	4	10041923	1606829	6994357
+dec-deflate	gzippy	0	1	/tmp/audit-fixtures/defl.miniz.6	5	10054052	1606829	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.gzippy.6	1	5189777	1541910	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.gzippy.6	2	5212729	1541910	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.gzippy.6	3	5223320	1541910	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.gzippy.6	4	5186115	1541910	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.gzippy.6	5	5191458	1541910	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.libdeflate.6	1	5346093	1554155	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.libdeflate.6	2	5313241	1554155	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.libdeflate.6	3	5327534	1554155	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.libdeflate.6	4	5309866	1554155	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.libdeflate.6	5	5300826	1554155	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.isal.6	1	5586868	1909837	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.isal.6	2	5597892	1909837	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.isal.6	3	5583428	1909837	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.isal.6	4	5584321	1909837	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.isal.6	5	5588566	1909837	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlib.6	1	4232191	1592557	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlib.6	2	4222154	1592557	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlib.6	3	4218934	1592557	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlib.6	4	4205280	1592557	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlib.6	5	4178185	1592557	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlibng.6	1	4260815	1582675	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlibng.6	2	4187353	1582675	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlibng.6	3	4193088	1582675	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlibng.6	4	4191464	1582675	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.zlibng.6	5	4180869	1582675	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.miniz.6	1	4591320	1606829	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.miniz.6	2	4576054	1606829	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.miniz.6	3	4574262	1606829	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.miniz.6	4	4565568	1606829	6994357
+dec-deflate	libdeflate	0	1	/tmp/audit-fixtures/defl.miniz.6	5	4570757	1606829	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.gzippy.6	1	12823310	1541910	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.gzippy.6	2	12848827	1541910	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.gzippy.6	3	12854942	1541910	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.gzippy.6	4	12849130	1541910	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.gzippy.6	5	12853254	1541910	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.libdeflate.6	1	13090705	1554155	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.libdeflate.6	2	13101775	1554155	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.libdeflate.6	3	13080344	1554155	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.libdeflate.6	4	13106814	1554155	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.libdeflate.6	5	13077823	1554155	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.isal.6	1	14246318	1909837	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.isal.6	2	14620579	1909837	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.isal.6	3	14262152	1909837	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.isal.6	4	14284829	1909837	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.isal.6	5	14253959	1909837	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlib.6	1	10806097	1592557	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlib.6	2	10830249	1592557	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlib.6	3	10812831	1592557	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlib.6	4	10798935	1592557	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlib.6	5	10798336	1592557	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlibng.6	1	10786109	1582675	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlibng.6	2	10754757	1582675	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlibng.6	3	10787489	1582675	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlibng.6	4	10775949	1582675	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.zlibng.6	5	10804927	1582675	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.miniz.6	1	11708944	1606829	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.miniz.6	2	11726889	1606829	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.miniz.6	3	11699587	1606829	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.miniz.6	4	11708401	1606829	6994357
+dec-deflate	isal	0	1	/tmp/audit-fixtures/defl.miniz.6	5	11690398	1606829	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.gzippy.6	1	11315679	1541910	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.gzippy.6	2	11283011	1541910	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.gzippy.6	3	11278837	1541910	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.gzippy.6	4	11258135	1541910	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.gzippy.6	5	11255226	1541910	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.libdeflate.6	1	11519974	1554155	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.libdeflate.6	2	11534854	1554155	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.libdeflate.6	3	11534170	1554155	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.libdeflate.6	4	11538528	1554155	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.libdeflate.6	5	11509321	1554155	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.isal.6	1	13506534	1909837	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.isal.6	2	13509171	1909837	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.isal.6	3	13503131	1909837	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.isal.6	4	13491452	1909837	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.isal.6	5	13496013	1909837	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlib.6	1	10145589	1592557	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlib.6	2	10123448	1592557	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlib.6	3	10110334	1592557	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlib.6	4	10097174	1592557	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlib.6	5	10088428	1592557	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlibng.6	1	10040617	1582675	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlibng.6	2	10020192	1582675	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlibng.6	3	9986884	1582675	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlibng.6	4	9994339	1582675	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.zlibng.6	5	10004718	1582675	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.miniz.6	1	10809263	1606829	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.miniz.6	2	10799458	1606829	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.miniz.6	3	10789967	1606829	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.miniz.6	4	10807609	1606829	6994357
+dec-deflate	zlib	0	1	/tmp/audit-fixtures/defl.miniz.6	5	10805681	1606829	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.gzippy.6	1	8435584	1541910	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.gzippy.6	2	8400234	1541910	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.gzippy.6	3	8393554	1541910	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.gzippy.6	4	8399915	1541910	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.gzippy.6	5	8378275	1541910	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.libdeflate.6	1	8657269	1554155	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.libdeflate.6	2	8669596	1554155	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.libdeflate.6	3	8652083	1554155	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.libdeflate.6	4	8627343	1554155	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.libdeflate.6	5	8606797	1554155	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.isal.6	1	9299731	1909837	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.isal.6	2	9284684	1909837	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.isal.6	3	9288796	1909837	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.isal.6	4	9299812	1909837	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.isal.6	5	9297439	1909837	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlib.6	1	7018710	1592557	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlib.6	2	7021976	1592557	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlib.6	3	6987593	1592557	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlib.6	4	6990768	1592557	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlib.6	5	6986671	1592557	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlibng.6	1	6983297	1582675	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlibng.6	2	6992688	1582675	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlibng.6	3	6983803	1582675	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlibng.6	4	6968534	1582675	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.zlibng.6	5	6983193	1582675	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.miniz.6	1	7582025	1606829	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.miniz.6	2	7517930	1606829	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.miniz.6	3	7494421	1606829	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.miniz.6	4	7491869	1606829	6994357
+dec-deflate	zlibng	0	1	/tmp/audit-fixtures/defl.miniz.6	5	7477556	1606829	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.gzippy.6	1	11110220	1541910	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.gzippy.6	2	11084781	1541910	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.gzippy.6	3	11092486	1541910	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.gzippy.6	4	11101784	1541910	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.gzippy.6	5	11100143	1541910	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.libdeflate.6	1	11333392	1554155	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.libdeflate.6	2	11353168	1554155	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.libdeflate.6	3	11322045	1554155	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.libdeflate.6	4	11334044	1554155	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.libdeflate.6	5	11328100	1554155	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.isal.6	1	12640342	1909837	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.isal.6	2	12615168	1909837	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.isal.6	3	12610526	1909837	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.isal.6	4	12589813	1909837	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.isal.6	5	12586820	1909837	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlib.6	1	9921514	1592557	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlib.6	2	9884518	1592557	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlib.6	3	9888593	1592557	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlib.6	4	9881979	1592557	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlib.6	5	9885063	1592557	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlibng.6	1	9694348	1582675	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlibng.6	2	9644104	1582675	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlibng.6	3	9644070	1582675	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlibng.6	4	9659968	1582675	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.zlibng.6	5	9653014	1582675	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.miniz.6	1	10176572	1606829	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.miniz.6	2	10180486	1606829	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.miniz.6	3	10176304	1606829	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.miniz.6	4	10278117	1606829	6994357
+dec-deflate	miniz	0	1	/tmp/audit-fixtures/defl.miniz.6	5	10171292	1606829	6994357
+dec-deflate64	gzippy	0	1	/tmp/audit-fixtures/d64.gzippy.6	1	9405275	1496623	6994357
+dec-deflate64	gzippy	0	1	/tmp/audit-fixtures/d64.gzippy.6	2	9078945	1496623	6994357
+dec-deflate64	gzippy	0	1	/tmp/audit-fixtures/d64.gzippy.6	3	9066384	1496623	6994357
+dec-deflate64	gzippy	0	1	/tmp/audit-fixtures/d64.gzippy.6	4	9052768	1496623	6994357
+dec-deflate64	gzippy	0	1	/tmp/audit-fixtures/d64.gzippy.6	5	9050476	1496623	6994357
+dec-deflate64	gzippy	0	4	/tmp/audit-fixtures/d64.gzippy.6	1	9419988	1496623	6994357
+dec-deflate64	gzippy	0	4	/tmp/audit-fixtures/d64.gzippy.6	2	9095227	1496623	6994357
+dec-deflate64	gzippy	0	4	/tmp/audit-fixtures/d64.gzippy.6	3	9078791	1496623	6994357
+dec-deflate64	gzippy	0	4	/tmp/audit-fixtures/d64.gzippy.6	4	9098419	1496623	6994357
+dec-deflate64	gzippy	0	4	/tmp/audit-fixtures/d64.gzippy.6	5	9077572	1496623	6994357
+dec-deflate64	zlib	0	1	/tmp/audit-fixtures/d64.gzippy.6	1	14291556	1496623	6994357
+dec-deflate64	zlib	0	1	/tmp/audit-fixtures/d64.gzippy.6	2	14295545	1496623	6994357
+dec-deflate64	zlib	0	1	/tmp/audit-fixtures/d64.gzippy.6	3	14271612	1496623	6994357
+dec-deflate64	zlib	0	1	/tmp/audit-fixtures/d64.gzippy.6	4	14262041	1496623	6994357
+dec-deflate64	zlib	0	1	/tmp/audit-fixtures/d64.gzippy.6	5	14278864	1496623	6994357
+enc-gzip	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	43674570	6994357	1778828
+enc-gzip	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	40687284	6994357	1778828
+enc-gzip	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	40593208	6994357	1778828
+enc-gzip	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	40647857	6994357	1778828
+enc-gzip	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	40621061	6994357	1778828
+enc-deflate	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	43512719	6994357	1778810
+enc-deflate	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	40440362	6994357	1778810
+enc-deflate	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	40354740	6994357	1778810
+enc-deflate	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	40380792	6994357	1778810
+enc-deflate	gzippy	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	40423129	6994357	1778810
+enc-gzip	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	26278114	6994357	1830333
+enc-gzip	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	26163384	6994357	1830333
+enc-gzip	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	26165378	6994357	1830333
+enc-gzip	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	26190719	6994357	1830333
+enc-gzip	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	26135510	6994357	1830333
+enc-deflate	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	25972320	6994357	1830315
+enc-deflate	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	25761374	6994357	1830315
+enc-deflate	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	25769396	6994357	1830315
+enc-deflate	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	25819166	6994357	1830315
+enc-deflate	libdeflate	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	25785930	6994357	1830315
+enc-gzip	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	26231308	6994357	2041504
+enc-gzip	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	26054771	6994357	2041504
+enc-gzip	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	26013908	6994357	2041504
+enc-gzip	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	26029792	6994357	2041504
+enc-gzip	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	26044038	6994357	2041504
+enc-deflate	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	25739481	6994357	2041486
+enc-deflate	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	25556942	6994357	2041486
+enc-deflate	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	25603317	6994357	2041486
+enc-deflate	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	25580315	6994357	2041486
+enc-deflate	isal	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	25532964	6994357	2041486
+enc-gzip	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	52356952	6994357	1928661
+enc-gzip	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	52401945	6994357	1928661
+enc-gzip	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	52414717	6994357	1928661
+enc-gzip	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	52317316	6994357	1928661
+enc-gzip	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	52271895	6994357	1928661
+enc-deflate	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	49927715	6994357	1928643
+enc-deflate	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	49975094	6994357	1928643
+enc-deflate	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	49898024	6994357	1928643
+enc-deflate	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	50100926	6994357	1928643
+enc-deflate	zlib	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	50002990	6994357	1928643
+enc-gzip	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	24237034	6994357	2177942
+enc-gzip	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	24075846	6994357	2177942
+enc-gzip	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	24228895	6994357	2177942
+enc-gzip	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	24249394	6994357	2177942
+enc-gzip	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	24153950	6994357	2177942
+enc-deflate	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	23777882	6994357	2177924
+enc-deflate	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	23660757	6994357	2177924
+enc-deflate	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	23659036	6994357	2177924
+enc-deflate	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	23672296	6994357	2177924
+enc-deflate	zlibng	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	23597109	6994357	2177924
+enc-gzip	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	90291360	6994357	2275253
+enc-gzip	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	90101272	6994357	2275253
+enc-gzip	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	90146702	6994357	2275253
+enc-gzip	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	90075427	6994357	2275253
+enc-gzip	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	90114686	6994357	2275253
+enc-deflate	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	1	71314776	6994357	2275235
+enc-deflate	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	2	71143603	6994357	2275235
+enc-deflate	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	3	71174610	6994357	2275235
+enc-deflate	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	4	71219480	6994357	2275235
+enc-deflate	miniz	1	1	/tmp/audit-fixtures/all-6.8m.bin	5	71206462	6994357	2275235
+enc-gzip	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	46152715	6994357	1631311
+enc-gzip	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	43250649	6994357	1631311
+enc-gzip	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	43263823	6994357	1631311
+enc-gzip	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	43132089	6994357	1631311
+enc-gzip	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	43250050	6994357	1631311
+enc-deflate	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	48474437	6994357	1640950
+enc-deflate	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	45648131	6994357	1640950
+enc-deflate	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	45657439	6994357	1640950
+enc-deflate	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	45773788	6994357	1640950
+enc-deflate	gzippy	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	45718074	6994357	1640950
+enc-gzip	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	44254562	6994357	1631311
+enc-gzip	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	44054363	6994357	1631311
+enc-gzip	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	44079073	6994357	1631311
+enc-gzip	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	44033348	6994357	1631311
+enc-gzip	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	44064937	6994357	1631311
+enc-deflate	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	43828797	6994357	1631293
+enc-deflate	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	43730364	6994357	1631293
+enc-deflate	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	43685646	6994357	1631293
+enc-deflate	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	43655861	6994357	1631293
+enc-deflate	libdeflate	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	43685622	6994357	1631293
+enc-gzip	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	84799034	6994357	1734930
+enc-gzip	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	84919419	6994357	1734930
+enc-gzip	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	84763194	6994357	1734930
+enc-gzip	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	84711170	6994357	1734930
+enc-gzip	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	85043317	6994357	1734930
+enc-deflate	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	82713730	6994357	1734912
+enc-deflate	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	82497993	6994357	1734912
+enc-deflate	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	82560285	6994357	1734912
+enc-deflate	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	82465359	6994357	1734912
+enc-deflate	zlib	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	82545124	6994357	1734912
+enc-gzip	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	50578770	6994357	1655300
+enc-gzip	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	50460760	6994357	1655300
+enc-gzip	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	50391036	6994357	1655300
+enc-gzip	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	50449851	6994357	1655300
+enc-gzip	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	50415299	6994357	1655300
+enc-deflate	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	49763844	6994357	1655282
+enc-deflate	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	49688844	6994357	1655282
+enc-deflate	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	49757934	6994357	1655282
+enc-deflate	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	49636133	6994357	1655282
+enc-deflate	zlibng	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	49632466	6994357	1655282
+enc-gzip	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	131487616	6994357	1673500
+enc-gzip	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	131315931	6994357	1673500
+enc-gzip	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	131262827	6994357	1673500
+enc-gzip	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	131358560	6994357	1673500
+enc-gzip	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	131297148	6994357	1673500
+enc-deflate	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	1	112362534	6994357	1673482
+enc-deflate	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	2	112083652	6994357	1673482
+enc-deflate	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	3	112170397	6994357	1673482
+enc-deflate	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	4	112302192	6994357	1673482
+enc-deflate	miniz	4	1	/tmp/audit-fixtures/all-6.8m.bin	5	112170162	6994357	1673482
+enc-gzip	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	71502836	6994357	1541928
+enc-gzip	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	68533676	6994357	1541928
+enc-gzip	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	68463183	6994357	1541928
+enc-gzip	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	68520355	6994357	1541928
+enc-gzip	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	68455742	6994357	1541928
+enc-deflate	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	73981269	6994357	1541910
+enc-deflate	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	71105342	6994357	1541910
+enc-deflate	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	71225216	6994357	1541910
+enc-deflate	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	71160910	6994357	1541910
+enc-deflate	gzippy	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	71113459	6994357	1541910
+enc-gzip	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	59788229	6994357	1554173
+enc-gzip	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	59544557	6994357	1554173
+enc-gzip	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	59533023	6994357	1554173
+enc-gzip	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	59474458	6994357	1554173
+enc-gzip	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	59519001	6994357	1554173
+enc-deflate	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	59389189	6994357	1554155
+enc-deflate	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	59134259	6994357	1554155
+enc-deflate	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	59151545	6994357	1554155
+enc-deflate	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	59114456	6994357	1554155
+enc-deflate	libdeflate	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	59154589	6994357	1554155
+enc-gzip	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	137993298	6994357	1592575
+enc-gzip	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	138542807	6994357	1592575
+enc-gzip	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	138585811	6994357	1592575
+enc-gzip	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	138371885	6994357	1592575
+enc-gzip	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	138293253	6994357	1592575
+enc-deflate	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	136221625	6994357	1592557
+enc-deflate	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	136023519	6994357	1592557
+enc-deflate	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	136159818	6994357	1592557
+enc-deflate	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	137106608	6994357	1592557
+enc-deflate	zlib	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	136721883	6994357	1592557
+enc-gzip	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	74033767	6994357	1582693
+enc-gzip	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	73879835	6994357	1582693
+enc-gzip	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	73825051	6994357	1582693
+enc-gzip	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	73810820	6994357	1582693
+enc-gzip	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	73876345	6994357	1582693
+enc-deflate	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	73602364	6994357	1582675
+enc-deflate	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	73423854	6994357	1582675
+enc-deflate	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	73442423	6994357	1582675
+enc-deflate	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	73570671	6994357	1582675
+enc-deflate	zlibng	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	73453054	6994357	1582675
+enc-gzip	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	247287751	6994357	1606847
+enc-gzip	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	247448323	6994357	1606847
+enc-gzip	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	247138435	6994357	1606847
+enc-gzip	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	247168724	6994357	1606847
+enc-gzip	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	247311213	6994357	1606847
+enc-deflate	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	1	228338865	6994357	1606829
+enc-deflate	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	2	228414254	6994357	1606829
+enc-deflate	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	3	228113694	6994357	1606829
+enc-deflate	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	4	228265983	6994357	1606829
+enc-deflate	miniz	6	1	/tmp/audit-fixtures/all-6.8m.bin	5	228194673	6994357	1606829
+enc-gzip	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	148758812	6994357	1511558
+enc-gzip	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	145612776	6994357	1511558
+enc-gzip	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	145610239	6994357	1511558
+enc-gzip	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	145608279	6994357	1511558
+enc-gzip	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	145686003	6994357	1511558
+enc-deflate	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	148399258	6994357	1511540
+enc-deflate	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	145521143	6994357	1511540
+enc-deflate	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	145533804	6994357	1511540
+enc-deflate	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	145534876	6994357	1511540
+enc-deflate	gzippy	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	145513162	6994357	1511540
+enc-gzip	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	179947503	6994357	1511558
+enc-gzip	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	154246341	6994357	1511558
+enc-gzip	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	154287579	6994357	1511558
+enc-gzip	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	154299364	6994357	1511558
+enc-gzip	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	154192951	6994357	1511558
+enc-deflate	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	154259565	6994357	1511540
+enc-deflate	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	154019443	6994357	1511540
+enc-deflate	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	154002988	6994357	1511540
+enc-deflate	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	153995170	6994357	1511540
+enc-deflate	libdeflate	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	153953007	6994357	1511540
+enc-gzip	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	235013816	6994357	1550769
+enc-gzip	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	234818534	6994357	1550769
+enc-gzip	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	234887112	6994357	1550769
+enc-gzip	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	234903850	6994357	1550769
+enc-gzip	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	235057764	6994357	1550769
+enc-deflate	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	232430956	6994357	1550751
+enc-deflate	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	232250283	6994357	1550751
+enc-deflate	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	232549255	6994357	1550751
+enc-deflate	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	232547794	6994357	1550751
+enc-deflate	zlib	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	232298706	6994357	1550751
+enc-gzip	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	131168663	6994357	1561348
+enc-gzip	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	130912819	6994357	1561348
+enc-gzip	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	130838339	6994357	1561348
+enc-gzip	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	130930135	6994357	1561348
+enc-gzip	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	130845619	6994357	1561348
+enc-deflate	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	130577397	6994357	1561330
+enc-deflate	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	130459162	6994357	1561330
+enc-deflate	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	130543126	6994357	1561330
+enc-deflate	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	130786745	6994357	1561330
+enc-deflate	zlibng	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	130563387	6994357	1561330
+enc-gzip	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	360850418	6994357	1593883
+enc-gzip	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	360833864	6994357	1593883
+enc-gzip	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	360740193	6994357	1593883
+enc-gzip	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	360796650	6994357	1593883
+enc-gzip	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	360753513	6994357	1593883
+enc-deflate	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	1	341468502	6994357	1593865
+enc-deflate	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	2	341420369	6994357	1593865
+enc-deflate	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	3	341569124	6994357	1593865
+enc-deflate	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	4	341421357	6994357	1593865
+enc-deflate	miniz	9	1	/tmp/audit-fixtures/all-6.8m.bin	5	341248787	6994357	1593865
+libdeflate	enc-zlib	1	1	25973878	6994357	1830321
+libdeflate	enc-zlib	1	2	25898465	6994357	1830321
+libdeflate	enc-zlib	1	3	25876321	6994357	1830321
+libdeflate	enc-zlib	1	4	25917598	6994357	1830321
+libdeflate	enc-zlib	1	5	25950663	6994357	1830321
+libdeflate	dec-zlib	1	1	6033954	1780660	6994357
+libdeflate	dec-zlib	1	2	6039469	1780660	6994357
+libdeflate	dec-zlib	1	3	6003956	1780660	6994357
+libdeflate	dec-zlib	1	4	5989770	1780660	6994357
+libdeflate	dec-zlib	1	5	6001533	1780660	6994357
+libdeflate	enc-zlib	4	1	44230568	6994357	1631299
+libdeflate	enc-zlib	4	2	44121223	6994357	1631299
+libdeflate	enc-zlib	4	3	44120750	6994357	1631299
+libdeflate	enc-zlib	4	4	44112330	6994357	1631299
+libdeflate	enc-zlib	4	5	44086419	6994357	1631299
+libdeflate	dec-zlib	4	1	5489021	1566849	6994357
+libdeflate	dec-zlib	4	2	5463283	1566849	6994357
+libdeflate	dec-zlib	4	3	5420223	1566849	6994357
+libdeflate	dec-zlib	4	4	5429886	1566849	6994357
+libdeflate	dec-zlib	4	5	5439698	1566849	6994357
+libdeflate	enc-zlib	6	1	59555569	6994357	1554161
+libdeflate	enc-zlib	6	2	59383880	6994357	1554161
+libdeflate	enc-zlib	6	3	59314341	6994357	1554161
+libdeflate	enc-zlib	6	4	59335084	6994357	1554161
+libdeflate	enc-zlib	6	5	59319287	6994357	1554161
+libdeflate	dec-zlib	6	1	5539657	1525310	6994357
+libdeflate	dec-zlib	6	2	5522929	1525310	6994357
+libdeflate	dec-zlib	6	3	5471604	1525310	6994357
+libdeflate	dec-zlib	6	4	5456556	1525310	6994357
+libdeflate	dec-zlib	6	5	5433663	1525310	6994357
+libdeflate	enc-zlib	9	1	154465956	6994357	1511546
+libdeflate	enc-zlib	9	2	154183941	6994357	1511546
+libdeflate	enc-zlib	9	3	154174717	6994357	1511546
+libdeflate	enc-zlib	9	4	154226309	6994357	1511546
+libdeflate	enc-zlib	9	5	154263589	6994357	1511546
+libdeflate	dec-zlib	9	1	4996822	1485956	6994357
+libdeflate	dec-zlib	9	2	4993196	1485956	6994357
+libdeflate	dec-zlib	9	3	4971753	1485956	6994357
+libdeflate	dec-zlib	9	4	4993213	1485956	6994357
+libdeflate	dec-zlib	9	5	4996861	1485956	6994357
+isal	enc-zlib	1	1	26200953	6994357	2071338
+isal	enc-zlib	1	2	26169412	6994357	2071338
+isal	enc-zlib	1	3	26305219	6994357	2071338
+isal	enc-zlib	1	4	26145710	6994357	2071338
+isal	enc-zlib	1	5	26237625	6994357	2071338
+isal	dec-zlib	1	1	15507069	1780660	6994357
+isal	dec-zlib	1	2	15519577	1780660	6994357
+isal	dec-zlib	1	3	15503857	1780660	6994357
+isal	dec-zlib	1	4	15495126	1780660	6994357
+isal	dec-zlib	1	5	15506670	1780660	6994357
+isal	enc-zlib	4	1	66996220	6994357	1919514
+isal	enc-zlib	4	2	66989525	6994357	1919514
+isal	enc-zlib	4	3	67049470	6994357	1919514
+isal	enc-zlib	4	4	67035064	6994357	1919514
+isal	enc-zlib	4	5	66975844	6994357	1919514
+isal	dec-zlib	4	1	13680001	1566849	6994357
+isal	dec-zlib	4	2	13621266	1566849	6994357
+isal	dec-zlib	4	3	13609333	1566849	6994357
+isal	dec-zlib	4	4	13605085	1566849	6994357
+isal	dec-zlib	4	5	13595365	1566849	6994357
+isal	enc-zlib	6	1	67049695	6994357	1919514
+isal	enc-zlib	6	2	67009089	6994357	1919514
+isal	enc-zlib	6	3	67144816	6994357	1919514
+isal	enc-zlib	6	4	67078305	6994357	1919514
+isal	enc-zlib	6	5	67040806	6994357	1919514
+isal	dec-zlib	6	1	13505719	1525310	6994357
+isal	dec-zlib	6	2	13444342	1525310	6994357
+isal	dec-zlib	6	3	13442741	1525310	6994357
+isal	dec-zlib	6	4	13460553	1525310	6994357
+isal	dec-zlib	6	5	13443208	1525310	6994357
+isal	enc-zlib	9	1	66954651	6994357	1919514
+isal	enc-zlib	9	2	66951695	6994357	1919514
+isal	enc-zlib	9	3	67068400	6994357	1919514
+isal	enc-zlib	9	4	67081705	6994357	1919514
+isal	enc-zlib	9	5	66994783	6994357	1919514
+isal	dec-zlib	9	1	12254984	1485956	6994357
+isal	dec-zlib	9	2	12250646	1485956	6994357
+isal	dec-zlib	9	3	12315239	1485956	6994357
+isal	dec-zlib	9	4	12245539	1485956	6994357
+isal	dec-zlib	9	5	12228239	1485956	6994357
+zlib	enc-zlib	1	1	52689399	6994357	1928649
+zlib	enc-zlib	1	2	52666124	6994357	1928649
+zlib	enc-zlib	1	3	52725721	6994357	1928649
+zlib	enc-zlib	1	4	52605845	6994357	1928649
+zlib	enc-zlib	1	5	52621904	6994357	1928649
+zlib	dec-zlib	1	1	16455568	1780660	6994357
+zlib	dec-zlib	1	2	16449962	1780660	6994357
+zlib	dec-zlib	1	3	16454090	1780660	6994357
+zlib	dec-zlib	1	4	16437284	1780660	6994357
+zlib	dec-zlib	1	5	16436119	1780660	6994357
+zlib	enc-zlib	4	1	82316905	6994357	1734918
+zlib	enc-zlib	4	2	86235719	6994357	1734918
+zlib	enc-zlib	4	3	85992302	6994357	1734918
+zlib	enc-zlib	4	4	86075505	6994357	1734918
+zlib	enc-zlib	4	5	86103414	6994357	1734918
+zlib	dec-zlib	4	1	14305864	1566849	6994357
+zlib	dec-zlib	4	2	14321180	1566849	6994357
+zlib	dec-zlib	4	3	14282964	1566849	6994357
+zlib	dec-zlib	4	4	14281601	1566849	6994357
+zlib	dec-zlib	4	5	14278742	1566849	6994357
+zlib	enc-zlib	6	1	134880129	6994357	1592563
+zlib	enc-zlib	6	2	139701076	6994357	1592563
+zlib	enc-zlib	6	3	139901900	6994357	1592563
+zlib	enc-zlib	6	4	139544959	6994357	1592563
+zlib	enc-zlib	6	5	139680716	6994357	1592563
+zlib	dec-zlib	6	1	14105139	1525310	6994357
+zlib	dec-zlib	6	2	14098652	1525310	6994357
+zlib	dec-zlib	6	3	14062313	1525310	6994357
+zlib	dec-zlib	6	4	14073526	1525310	6994357
+zlib	dec-zlib	6	5	14075367	1525310	6994357
+zlib	enc-zlib	9	1	232381285	6994357	1550757
+zlib	enc-zlib	9	2	236186412	6994357	1550757
+zlib	enc-zlib	9	3	236063265	6994357	1550757
+zlib	enc-zlib	9	4	236019325	6994357	1550757
+zlib	enc-zlib	9	5	236344207	6994357	1550757
+zlib	dec-zlib	9	1	13043047	1485956	6994357
+zlib	dec-zlib	9	2	13034543	1485956	6994357
+zlib	dec-zlib	9	3	13025917	1485956	6994357
+zlib	dec-zlib	9	4	13022165	1485956	6994357
+zlib	dec-zlib	9	5	13043347	1485956	6994357
+zlibng	enc-zlib	1	1	24027904	6994357	2177929
+zlibng	enc-zlib	1	2	23823330	6994357	2177929
+zlibng	enc-zlib	1	3	23920821	6994357	2177929
+zlibng	enc-zlib	1	4	23833799	6994357	2177929
+zlibng	enc-zlib	1	5	23899636	6994357	2177929
+zlibng	dec-zlib	1	1	9351075	1780660	6994357
+zlibng	dec-zlib	1	2	9357467	1780660	6994357
+zlibng	dec-zlib	1	3	9354954	1780660	6994357
+zlibng	dec-zlib	1	4	9337861	1780660	6994357
+zlibng	dec-zlib	1	5	9329721	1780660	6994357
+zlibng	enc-zlib	4	1	50226766	6994357	1655288
+zlibng	enc-zlib	4	2	49974327	6994357	1655288
+zlibng	enc-zlib	4	3	49996136	6994357	1655288
+zlibng	enc-zlib	4	4	49924981	6994357	1655288
+zlibng	enc-zlib	4	5	49940418	6994357	1655288
+zlibng	dec-zlib	4	1	8325488	1566849	6994357
+zlibng	dec-zlib	4	2	8293890	1566849	6994357
+zlibng	dec-zlib	4	3	8299367	1566849	6994357
+zlibng	dec-zlib	4	4	8286174	1566849	6994357
+zlibng	dec-zlib	4	5	8288276	1566849	6994357
+zlibng	enc-zlib	6	1	73828307	6994357	1582674
+zlibng	enc-zlib	6	2	73663689	6994357	1582674
+zlibng	enc-zlib	6	3	73693655	6994357	1582674
+zlibng	enc-zlib	6	4	73599531	6994357	1582674
+zlibng	enc-zlib	6	5	73625478	6994357	1582674
+zlibng	dec-zlib	6	1	8311437	1525310	6994357
+zlibng	dec-zlib	6	2	8258104	1525310	6994357
+zlibng	dec-zlib	6	3	8234464	1525310	6994357
+zlibng	dec-zlib	6	4	8251724	1525310	6994357
+zlibng	dec-zlib	6	5	8264231	1525310	6994357
+zlibng	enc-zlib	9	1	130942251	6994357	1561336
+zlibng	enc-zlib	9	2	130816274	6994357	1561336
+zlibng	enc-zlib	9	3	130722404	6994357	1561336
+zlibng	enc-zlib	9	4	130780752	6994357	1561336
+zlibng	enc-zlib	9	5	130785962	6994357	1561336
+zlibng	dec-zlib	9	1	7585926	1485956	6994357
+zlibng	dec-zlib	9	2	7494717	1485956	6994357
+zlibng	dec-zlib	9	3	7486330	1485956	6994357
+zlibng	dec-zlib	9	4	7499603	1485956	6994357
+zlibng	dec-zlib	9	5	7491429	1485956	6994357
+miniz	enc-zlib	1	1	74232748	6994357	2275241
+miniz	enc-zlib	1	2	74126210	6994357	2275241
+miniz	enc-zlib	1	3	74088614	6994357	2275241
+miniz	enc-zlib	1	4	74123320	6994357	2275241
+miniz	enc-zlib	1	5	74201500	6994357	2275241
+miniz	dec-zlib	1	1	16678098	1780660	6994357
+miniz	dec-zlib	1	2	16664002	1780660	6994357
+miniz	dec-zlib	1	3	16674347	1780660	6994357
+miniz	dec-zlib	1	4	16682121	1780660	6994357
+miniz	dec-zlib	1	5	16685228	1780660	6994357
+miniz	enc-zlib	4	1	115141743	6994357	1673488
+miniz	enc-zlib	4	2	115159505	6994357	1673488
+miniz	enc-zlib	4	3	115076474	6994357	1673488
+miniz	enc-zlib	4	4	114928622	6994357	1673488
+miniz	enc-zlib	4	5	114965725	6994357	1673488
+miniz	dec-zlib	4	1	14586426	1566849	6994357
+miniz	dec-zlib	4	2	14610710	1566849	6994357
+miniz	dec-zlib	4	3	14610329	1566849	6994357
+miniz	dec-zlib	4	4	14603962	1566849	6994357
+miniz	dec-zlib	4	5	14572566	1566849	6994357
+miniz	enc-zlib	6	1	230548360	6994357	1606835
+miniz	enc-zlib	6	2	230615867	6994357	1606835
+miniz	enc-zlib	6	3	230699482	6994357	1606835
+miniz	enc-zlib	6	4	230543997	6994357	1606835
+miniz	enc-zlib	6	5	230473418	6994357	1606835
+miniz	dec-zlib	6	1	14243009	1525310	6994357
+miniz	dec-zlib	6	2	14252698	1525310	6994357
+miniz	dec-zlib	6	3	14255771	1525310	6994357
+miniz	dec-zlib	6	4	14242244	1525310	6994357
+miniz	dec-zlib	6	5	14246269	1525310	6994357
+miniz	enc-zlib	9	1	342876111	6994357	1593871
+miniz	enc-zlib	9	2	342919639	6994357	1593871
+miniz	enc-zlib	9	3	342756682	6994357	1593871
+miniz	enc-zlib	9	4	342555530	6994357	1593871
+miniz	enc-zlib	9	5	342512913	6994357	1593871
+miniz	dec-zlib	9	1	13380212	1485956	6994357
+miniz	dec-zlib	9	2	13347712	1485956	6994357
+miniz	dec-zlib	9	3	13369510	1485956	6994357
+miniz	dec-zlib	9	4	13422124	1485956	6994357
+miniz	dec-zlib	9	5	13350638	1485956	6994357
+gzippy	enc-zlib	1	iter1	35854075	6994357	1780660
+gzippy	dec-zlib	1	1	16640299	1780660	6994357
+gzippy	enc-zlib	1	iter2	26258041	6994357	1780660
+gzippy	dec-zlib	1	2	16705721	1780660	6994357
+gzippy	enc-zlib	1	iter3	26981833	6994357	1780660
+gzippy	dec-zlib	1	3	16221605	1780660	6994357
+gzippy	enc-zlib	1	iter4	26847352	6994357	1780660
+gzippy	dec-zlib	1	4	16516861	1780660	6994357
+gzippy	enc-zlib	1	iter5	27080895	6994357	1780660
+gzippy	dec-zlib	1	5	17039397	1780660	6994357
+gzippy	enc-zlib	4	iter1	36830148	6994357	1566849
+gzippy	dec-zlib	4	1	25216685	1566849	6994357
+gzippy	enc-zlib	4	iter2	38313132	6994357	1566849
+gzippy	dec-zlib	4	2	24834424	1566849	6994357
+gzippy	enc-zlib	4	iter3	39729039	6994357	1566849
+gzippy	dec-zlib	4	3	25538590	1566849	6994357
+gzippy	enc-zlib	4	iter4	36220150	6994357	1566849
+gzippy	dec-zlib	4	4	24888781	1566849	6994357
+gzippy	enc-zlib	4	iter5	38851817	6994357	1566849
+gzippy	dec-zlib	4	5	25322135	1566849	6994357
+gzippy	enc-zlib	6	iter1	51826728	6994357	1525310
+gzippy	dec-zlib	6	1	24384610	1525310	6994357
+gzippy	enc-zlib	6	iter2	52537188	6994357	1525310
+gzippy	dec-zlib	6	2	24338937	1525310	6994357
+gzippy	enc-zlib	6	iter3	50347324	6994357	1525310
+gzippy	dec-zlib	6	3	24539113	1525310	6994357
+gzippy	enc-zlib	6	iter4	50089775	6994357	1525310
+gzippy	dec-zlib	6	4	24629848	1525310	6994357
+gzippy	enc-zlib	6	iter5	51948154	6994357	1525310
+gzippy	dec-zlib	6	5	24480029	1525310	6994357
+gzippy	enc-zlib	9	iter1	322295015	6994357	1485956
+gzippy	dec-zlib	9	1	23747047	1485956	6994357
+gzippy	enc-zlib	9	iter2	339451182	6994357	1485956
+gzippy	dec-zlib	9	2	24358571	1485956	6994357
+gzippy	enc-zlib	9	iter3	316752960	6994357	1485956
+gzippy	dec-zlib	9	3	24229232	1485956	6994357
+gzippy	enc-zlib	9	iter4	324651076	6994357	1485956
+gzippy	dec-zlib	9	4	24062098	1485956	6994357
+gzippy	enc-zlib	9	iter5	309814755	6994357	1485956
+gzippy	dec-zlib	9	5	24086198	1485956	6994357

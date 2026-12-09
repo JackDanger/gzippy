@@ -24,3 +24,9 @@
 [submodule "vendor/zlib-ng"]
 	path = vendor/zlib-ng
 	url = https://github.com/zlib-ng/zlib-ng
+[submodule "external/zlib"]
+	path = external/zlib
+	url = https://github.com/madler/zlib.git
+[submodule "external/miniz"]
+	path = external/miniz
+	url = https://github.com/richgel999/miniz.git

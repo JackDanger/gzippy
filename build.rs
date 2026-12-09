@@ -30,6 +30,92 @@ fn main() {
     if std::env::var("CARGO_FEATURE_ORACLE").is_ok() {
         build_zopfli_oracle();
     }
+
+    if std::env::var("CARGO_FEATURE_FFI_ANCHOR").is_ok() {
+        build_ffi_anchor();
+    }
+}
+
+/// CONFIDENCE-AUDIT bench anchor (2026-12-08). cc-builds the external C
+/// competitors — zlib 1.3.1 and miniz 3.0.2 (the depth-1 submodules under
+/// `external/`) — as one static library that ONLY
+/// `examples/confidence_grid.rs` (gated `required-features = ["ffi-anchor"]`)
+/// links. isa-l is compiled by the vendored isal-sys under the same feature
+/// (`vendor/isal-rs/isal-sys`); libdeflate arrives via `libdeflater`.
+///
+/// BENCH-ONLY guarantee: no `src/**` file references symbols from these
+/// libraries, the feature changes no production cfg, and the default / lint
+/// builds never compile these files. The audit receipt
+/// (`study/confidence-audit-gzippy.md`) is the only consumer.
+fn build_ffi_anchor() {
+    for (dir, file) in [("external/zlib", "zlib.h"), ("external/miniz", "miniz.h")] {
+        if !std::path::Path::new(&format!("{dir}/{file}")).exists() {
+            panic!(
+                "[ffi-anchor] {dir} is not initialized — run \
+                 `git submodule update --init external/zlib external/miniz` \
+                 before `cargo build --features ffi-anchor`"
+            );
+        }
+    }
+    println!("cargo:rerun-if-changed=external/zlib");
+    println!("cargo:rerun-if-changed=external/miniz");
+    // miniz 3.0.2 generates miniz_export.h via CMake's
+    // GenerateExportHeader; for a static, non-visibility build MINIZ_EXPORT
+    // is empty. Emit the equivalent header into OUT_DIR (NOT into the
+    // submodule — vendor trails stay clean).
+    let out_dir = std::env::var("OUT_DIR").unwrap();
+    std::fs::write(
+        format!("{out_dir}/miniz_export.h"),
+        "#ifndef MINIZ_EXPORT_H\n#define MINIZ_EXPORT_H\n/* static build: default visibility */\n#ifndef MINIZ_EXPORT\n#define MINIZ_EXPORT\n#endif\n#endif\n",
+    )
+    .unwrap();
+    let mut build = cc::Build::new();
+    if cfg!(target_os = "macos") && std::path::Path::new("/usr/bin/ar").exists() {
+        build.archiver("/usr/bin/ar");
+    }
+    build
+        .include("external/zlib")
+        .include(out_dir)
+        // zlib 1.3.1 lib sources (its own Makefile list, minus the libz that
+        // tests build): all 15 files, so gz* the competitors' gzread-style
+        // paths also link if a later grid needs them.
+        .opt_level(3)
+        .warnings(false)
+        .file("external/zlib/adler32.c")
+        .file("external/zlib/compress.c")
+        .file("external/zlib/crc32.c")
+        .file("external/zlib/deflate.c")
+        .file("external/zlib/gzclose.c")
+        .file("external/zlib/gzlib.c")
+        .file("external/zlib/gzread.c")
+        .file("external/zlib/gzwrite.c")
+        .file("external/zlib/infback.c")
+        .file("external/zlib/inffast.c")
+        .file("external/zlib/inflate.c")
+        .file("external/zlib/inftrees.c")
+        .file("external/zlib/trees.c")
+        .file("external/zlib/uncompr.c")
+        .file("external/zlib/zutil.c")
+        // deflate64 (method 9) decode reference: zlib contrib infback9. The
+        // ONLY audited vendor shipping any deflate64 decoder.
+        .file("external/zlib/contrib/infback9/infback9.c")
+        .file("external/zlib/contrib/infback9/inftree9.c")
+        // miniz compiles as its own namespace: without this define it emits
+        // `deflate`/`inflate`/`crc32`/... names that collide with zlib 1.3.1
+        // in the same static lib. With it, every symbol is `mz_*`.
+        .define("MINIZ_NO_ZLIB_COMPATIBLE_NAMES", "1")
+        .file("external/miniz/miniz.c")
+        // miniz 3.0.2 is multi-file: the tdef (deflate) and tinfl (inflate)
+        // one-shot engines are their own translation units.
+        .file("external/miniz/miniz_tdef.c")
+        .file("external/miniz/miniz_tinfl.c")
+        .compile("ffi_anchor");
+    // isa-l (aarch64 .S) and zlib-ng (its own NEON source) both export a
+    // global `adler32_neon` with an identical ABI and the same standardized
+    // adler32 semantics; keeping one definition at link resolves the
+    // duplicate without patching either vendor. Bench-only: the flag is
+    // only ever emitted under this feature, never on a production build.
+    println!("cargo:rustc-link-arg=-Wl,--allow-multiple-definition");
 }
 
 /// Emit the compile-time `cfg` aliases that gate the parallel single-member
