@@ -1,5 +1,5 @@
 Package: gzippy
-Version: 1.0.2-1
+Version: 1.1.0-1
 Architecture: arm64
 Maintainer: Jack Danger <github@jackdanger.com>
 Installed-Size: 1909
@@ -7,11 +7,11 @@ Depends: libc6 (>= 2.38), libgcc-s1 (>= 4.2)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy_1.0.2-1_arm64.deb
-Size: 759940
-SHA256: 53359640955191ffee1bbd6d4f8467a9d48cb9c9b219f2eae6f4491a86495ea5
-SHA1: e62e5a300594d8816f8c14c978195606c5a6dd4f
-MD5sum: 08c95445a0a5aae7fac88a776f8c4849
+Filename: pool/main/g/gzippy/gzippy_1.1.0-1_arm64.deb
+Size: 760120
+SHA256: 0948c56dcc83ddb595253f1f8021f19e84e65847cc40d75edc52921a200cd72a
+SHA1: 4d9f6c994c8f0d843ccf7a7b4a182d82a6e7dbe0
+MD5sum: 4f08faf0157857b331908e2d659abfa2
 Description: The fastest parallel gzip
  Gzippy is a high-performance parallel gzip implementation written in Rust.
  It beats gzip and pigz by leveraging multiple CPU cores, SIMD instructions,
@@ -27,19 +27,19 @@ Description: The fastest parallel gzip
 
 Package: gzippy-replace-gzip
 Source: gzippy
-Version: 1.0.2-1
+Version: 1.1.0-1
 Architecture: all
 Maintainer: Jack Danger <github@jackdanger.com>
 Installed-Size: 9
-Depends: gzippy (>= 1.0.2-1)
+Depends: gzippy (>= 1.1.0-1)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.0.2-1_all.deb
+Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.1.0-1_all.deb
 Size: 2658
-SHA256: 0ee32dc10beceda28e41dee600d619443d90b99ece783074ec802af427d1dda5
-SHA1: b4da2c5296e8939de2a102a5956dba90429c8145
-MD5sum: 1b76d247742070c9eab8e60075cd100d
+SHA256: 6285de6fb072a3640d4530bb23de0414995770627835837dfd533e402da3b557
+SHA1: d8d6a3360a706ce34b7653f5ddaab99726b7ab52
+MD5sum: 5134ae688453a3cc6441c8076f07062f
 Description: Transitional package — gzippy now replaces gzip automatically
  This is a no-op transitional package. As of gzippy 0.1.6, installing the
  gzippy package automatically diverts /usr/bin/gzip, /usr/bin/gunzip, and
