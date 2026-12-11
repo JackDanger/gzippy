@@ -7,22 +7,22 @@ class Gzippy < Formula
   on_macos do
     on_arm do
       url "https://github.com/JackDanger/gzippy/releases/download/v#{version}/gzippy-aarch64-apple-darwin.tar.gz"
-      sha256 "75f702370722cbc5b9bcda0d591b34f53fa491999844114d55087da238fc4f6f" # AARCH64_APPLE_DARWIN
+      sha256 "1becc7a86c553a0a1a415eeb9e61509e8bccbb78fd79ff571175349b1f07f89e" # AARCH64_APPLE_DARWIN
     end
     on_intel do
       url "https://github.com/JackDanger/gzippy/releases/download/v#{version}/gzippy-x86_64-apple-darwin.tar.gz"
-      sha256 "ebca2ed12568176c167b4a148eb48499705f624dfba650fc84be6ae872f7bca5" # X86_64_APPLE_DARWIN
+      sha256 "8a80ce2ee30bd40891e610486620b2a90e2d102f3417dd905cf381a8307f707e" # X86_64_APPLE_DARWIN
     end
   end
 
   on_linux do
     on_arm do
       url "https://github.com/JackDanger/gzippy/releases/download/v#{version}/gzippy-aarch64-unknown-linux-gnu.tar.gz"
-      sha256 "3148a9cf587c06830850957bc58ddcd19b8abbb5b0238c81705ce0523ef45e94" # AARCH64_UNKNOWN_LINUX_GNU
+      sha256 "ce73c79fde911dad90d42a1bb4e14ec09e42cd4f310759b202aeac92d304b8ef" # AARCH64_UNKNOWN_LINUX_GNU
     end
     on_intel do
       url "https://github.com/JackDanger/gzippy/releases/download/v#{version}/gzippy-x86_64-unknown-linux-gnu.tar.gz"
-      sha256 "f74dde01041c2be19064ae69c3c78c9e674e658e3dbaae9f9d843c0b74257c0a" # X86_64_UNKNOWN_LINUX_GNU
+      sha256 "f20e2621295ae8604928b8e4b4e3f04eb7b2784c3395390818d4ea1d82f99dd6" # X86_64_UNKNOWN_LINUX_GNU
     end
   end
 
