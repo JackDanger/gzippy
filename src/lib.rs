@@ -305,11 +305,35 @@ pub fn decompress_raw(data: &[u8]) -> GzippyResult<Vec<u8>> {
     decompress::decompress_raw_bytes(data)
 }
 
+/// Decompress a raw DEFLATE stream (RFC 1951) whose output size is already
+/// known — the size the container declares for the member (a 7z folder's
+/// unpacked size, a ZIP central-directory entry, and the like).
+///
+/// Runs the same decode as [`decompress_raw`] but allocates exactly
+/// `declared` bytes once, skipping the growing 4x→2x ladder — a high-ratio
+/// member otherwise restarts the decode each growth step (up to 7 on a
+/// 64 MB member). The declared size may *overstate* the real output: under
+/// the truncate rule the result is just the decoded bytes, cut to their real
+/// length.
+///
+/// A declared size too *small* for the real output cannot finish the decode;
+/// that case hands back to [`decompress_raw`]'s behavior exactly — same
+/// bytes, same errors — so a wrong size hint changes the cost, never the
+/// result, for the caller.
+///
+/// Returns an error if `data` is not valid DEFLATE.
+pub fn decompress_raw_declared(data: &[u8], declared: usize) -> GzippyResult<Vec<u8>> {
+    decompress::decompress_raw_bytes_declared(data, declared)
+}
+
 /// Alias for [`compress_raw`] — used by 7zippy's Deflate coder.
 pub use self::compress_raw as deflate_encode;
 
 /// Alias for [`decompress_raw`].
 pub use self::decompress_raw as deflate_decode;
+
+/// Alias for [`decompress_raw_declared`] — used by 7zippy's Deflate coder.
+pub use self::decompress_raw_declared as deflate_decode_declared;
 
 // =============================================================================
 // Deflate64 API (ZIP method 9 / Enhanced Deflate)
