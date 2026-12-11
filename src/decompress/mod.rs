@@ -944,6 +944,36 @@ pub fn decompress_raw_bytes(data: &[u8]) -> GzippyResult<Vec<u8>> {
     }
 }
 
+/// Decompress a raw DEFLATE stream (RFC 1951) whose output size the caller
+/// already knows — no gzip header or trailer.
+///
+/// Same decode as [`decompress_raw_bytes`], but instead of growing a 4x
+/// estimate through restart-and-reenlarge cycles (high-ratio streams restart
+/// several times) it allocates exactly `declared` bytes — typically the
+/// declared member size the container carries — once, and truncates to the
+/// used length. A declared size larger than the real output is fine under the
+/// shared truncate rule: the result is the decoded bytes, nothing more.
+///
+/// A declared size too small for the real output reports "output buffer
+/// full" (the internal `WriteZero` condition); the function then hands the
+/// whole job back to [`decompress_raw_bytes`], so a mismatched declared size
+/// produces exactly the bytes — or the errors — that function always
+/// produced. The same 2 GiB output ceiling applies.
+#[allow(dead_code)] // called from lib.rs; unused in the binary
+pub fn decompress_raw_bytes_declared(data: &[u8], declared: usize) -> GzippyResult<Vec<u8>> {
+    use crate::decompress::inflate::consume_first_decode::inflate_consume_first;
+    const CAP: usize = 1 << 31; // 2 GiB output ceiling, as in decompress_raw_bytes
+    let mut out = vec![0u8; declared.min(CAP)];
+    match inflate_consume_first(data, &mut out) {
+        Ok(n) => {
+            out.truncate(n);
+            Ok(out)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::WriteZero => decompress_raw_bytes(data),
+        Err(_) => Err(GzippyError::decompression("invalid raw DEFLATE data")),
+    }
+}
+
 // =============================================================================
 // Tests
 // =============================================================================
@@ -1295,5 +1325,77 @@ mod tests {
         let mut expected = part1;
         expected.extend_from_slice(&part2);
         assert_eq!(output, expected);
+    }
+
+    // -------------------------------------------------------------------------
+    // decompress_raw_bytes_declared — sized raw-DEFLATE decode (the "deflate
+    // size hint dropped" row of the round-2 audit; decoder loops untouched).
+    // -------------------------------------------------------------------------
+
+    /// Pack `data` into a raw DEFLATE stream with the independent flate2/zlib
+    /// encoder — the same oracle shape as the gzip fixtures above.
+    fn raw_deflate_fixture(data: &[u8]) -> Vec<u8> {
+        let mut packed = Vec::new();
+        {
+            let mut enc =
+                flate2::write::DeflateEncoder::new(&mut packed, flate2::Compression::default());
+            enc.write_all(data).unwrap();
+            enc.finish().unwrap();
+        }
+        packed
+    }
+
+    #[test]
+    fn raw_declared_matching_size_decodes_exactly() {
+        let original: Vec<u8> = b"declared-size deflate hint (round-2 audit receipt) ".repeat(1200);
+        let packed = raw_deflate_fixture(&original);
+
+        // Oracle sanity: the growing-buffer path round-trips the payload.
+        let real = decompress_raw_bytes(&packed).unwrap();
+        assert_eq!(real, original, "oracle sanity: raw decode round-trips");
+
+        // Declared == real → one exact-size allocation, full decoded bytes.
+        let out = decompress_raw_bytes_declared(&packed, real.len()).unwrap();
+        assert_eq!(out, real);
+        assert_eq!(out.len(), real.len());
+    }
+
+    #[test]
+    fn raw_declared_too_small_falls_back_and_decodes_exactly() {
+        let original: Vec<u8> =
+            b"declared-size deflate hint too small falls back wholly! ".repeat(1200);
+        let packed = raw_deflate_fixture(&original);
+        let real = decompress_raw_bytes(&packed).unwrap();
+
+        // Declared smaller than the real decode: the internal decode cannot
+        // finish in that buffer, so the old path answers — identical bytes.
+        let out = decompress_raw_bytes_declared(&packed, real.len() - 1).unwrap();
+        assert_eq!(out, real);
+        assert!(
+            out.len() > real.len() - 1,
+            "fallback must return the FULL decode, not the truncated declaration"
+        );
+
+        // Zero declared on a non-empty stream must fall back the same way.
+        let out0 = decompress_raw_bytes_declared(&packed, 0).unwrap();
+        assert_eq!(out0, real);
+    }
+
+    #[test]
+    fn raw_declared_larger_truncates_to_real_length() {
+        let original: Vec<u8> =
+            b"declared-larger truncate rule: the vector is cut to n! ".repeat(1200);
+        let packed = raw_deflate_fixture(&original);
+        let real = decompress_raw_bytes(&packed).unwrap();
+
+        // Declared larger than the real decode decodes fine — under the
+        // truncate rule the extra declared room is NOT in the result.
+        let out = decompress_raw_bytes_declared(&packed, real.len() + 4096).unwrap();
+        assert_eq!(out, real);
+        assert_eq!(
+            out.len(),
+            real.len(),
+            "result must be n, not the declared size"
+        );
     }
 }
