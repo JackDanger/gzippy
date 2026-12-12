@@ -84,3 +84,26 @@ here; no number is re-quoted from there without its own command run).
 - No decoder loop changed: the additive wrapper, its fallback and its
   three tests are the entire production-tree surface; `inflate_consume_first`
   is byte-identical to main and no decode path's behavior changed.
+
+## Standing disproof round (2026-12-12, over the 7z#110-112 successor main)
+
+Fleet completion-disproof protocol: every claim below re-attacked on the
+current heads — gzippy `origin/main` 1606193a (this PR's merge + the
+landing) and 7zippy `origin/main` 629c536 (7z#110 consumption + the
+7z#112-114 successors). Each row names its attack command and survived or
+refuted; refuted rows carry the follow-up.
+
+| claim | attack command | verdict |
+| --- | --- | --- |
+| The additive wrapper is intact on current gzippy main and no successor touched the internals | `git diff 18a31e83..origin/main -- src/decompress/inflate/` → empty output; `grep -c decompress_raw_bytes_declared src/decompress/mod.rs` on the origin/main checkout → 6; the `deflate_decode_declared` alias at `src/lib.rs:336` | SURVIVED |
+| The version state reads 1.1.0 and resolves to the published crate | `cat VERSION` and `grep '^version' Cargo.toml` → 1.1.0 both; `git ls-remote --tags origin 'v1.1*'` → `refs/tags/v1.1.0` at 1606193a (owner-side release after this PR merged; the slice itself never tagged or published); 7z#110's Cargo.lock pins registry `gzippy 1.1.0` with a checksum | SURVIVED |
+| The byte-identity gates stay green on current gzippy main | `cargo test --release` in the origin/main worktree → exit 0, every suite (t4 pins 107 s, thread_byte_parity, doc-tests incl.) | SURVIVED |
+| The container-integrity adjacency (gz#483) coexists with this slice | throwaway worktree at #483's head b9d13adf merged with 1606193a (local only, never pushed), then `cargo test --release` → exit 0; targeted `cargo test --release --lib decode_integrity` → `13 passed; 0 failed`; `cargo test --release --test cli_dropin` → `35 passed; 0 failed`. `src/decompress/mod.rs`, `io.rs`, `main.rs` auto-merged — the only conflict is tests/cli_dropin.rs SECTION ORDERING (483's integrity family vs main's -S family), resolved for the co-run by keeping BOTH; #483's rebase must redo that union, nothing on the declared-size surface conflicts | SURVIVED |
+| The 7z#110-112 successor group altered neither `deflate_decode_declared` nor the consumption path | `git log --oneline d3e5338..629c536 -- src/pipeline/deflate.rs` → empty (no commits); `git grep deflate_decode_declared 629c536 -- '*.rs'` → no references (the consumer calls `decompress_raw_declared(packed, n)` inside a `0 < n && n <= (1 << 31)` guard — exactly this API's ceiling and 0/oversized contract); `git diff --stat d3e5338..629c536 -- src/pipeline/` → `lzma2.rs` only (7z#112, a different coder) | SURVIVED |
+| 7zippy's standing fixtures still round-trip byte-exact through the registry-pinned 1.1.0 decode | `cargo test --release --lib --features deflate` on the 7zippy 629c536 worktree → `287 passed; 0 failed; 2 ignored` (1623 s), incl. the layer3 gzippy round-trip gates | SURVIVED |
+| The LANE/AGENTS wording reads true today | read 7zippy 629c536 docs | REFUTED (partial): LANE_AGREEMENT's "Deflate size hint dropped" row is accurate, but `AGENTS.md:82` says "gzippy 0.8", `Cargo.toml`'s feature comment says 0.8, `src/tests/layer3_per_coder.rs:192`'s doc comment says 0.7, and LANE_AGREEMENT:30 reads "Memory axisMemory axis". Follow-up: 7zippy PR from `audit/doc-drift-gzippy-version-refs` (4 comment/doc lines, zero behavior) — opened as the disproof-round follow-up |
+| This note's own claims read true after the successors | re-read this note on main; consumption landed as a separate slice (7z#110, after this PR's merge + the owner's publish); the no-tag/no-publish caution remains true of the slice; inflate-untouchable re-proven by the first row | SURVIVED |
+
+Nothing in the follow-up changes decode behavior, the API surface, or
+this slice's contracts; the only REFUTED row is a doc-wording drift in
+the consumer's lane files, answered by that separate PR.
