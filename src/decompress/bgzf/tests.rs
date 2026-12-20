@@ -1500,14 +1500,17 @@ mod optimization_tests {
     /// Test that table works with subtables
     #[test]
     fn test_11bit_table_with_subtable() {
+        // Valid Kraft-sum-1.0 Huffman lengths with 12-bit subtable codes:
+        // 239*2^-8 + 32*2^-9 + 16*2^-12 = (239 + 16 + 1) / 256 = 1.0.
         let mut lens = vec![0u8; 288];
-
-        for i in 0..256 {
-            lens[i] = 8;
+        for entry in lens.iter_mut().take(239) {
+            *entry = 8;
         }
-        lens[256] = 7;
-        for i in 257..288 {
-            lens[i] = if i < 280 { 8 } else { 12 };
+        for entry in lens.iter_mut().take(271).skip(239) {
+            *entry = 9;
+        }
+        for entry in lens.iter_mut().take(287).skip(271) {
+            *entry = 12;
         }
 
         let table = TwoLevelTable::build(&lens).unwrap();

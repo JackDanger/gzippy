@@ -38,37 +38,124 @@ pub(crate) struct BgzfBlock {
     deflate_start: usize,
 }
 
+/// Shared helper: inflate one gzip member's raw DEFLATE body into `out_slice`,
+/// verifying consumed length, output size (ISIZE), and CRC32 trailer.
+pub(crate) fn inflate_and_verify_member(
+    data: &[u8],
+    block: &BgzfBlock,
+    out_slice: &mut [u8],
+) -> io::Result<usize> {
+    use crate::decompress::inflate::consume_first_decode::{inflate_consume_first_bits, Bits};
+
+    let end = block
+        .start
+        .checked_add(block.length)
+        .filter(|&e| block.length >= 8 && e <= data.len())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "invalid member bounds"))?;
+    let deflate_end = end - 8;
+    if block.deflate_start > deflate_end {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "member header extends past trailer",
+        ));
+    }
+    let deflate_data = &data[block.deflate_start..deflate_end];
+    let mut bits = Bits::new(deflate_data);
+    let actual_out = inflate_consume_first_bits(&mut bits, out_slice)?;
+    if actual_out != block.isize as usize {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "ISIZE mismatch in gzip member",
+        ));
+    }
+    let consumed = bits.bit_position().div_ceil(8);
+    if consumed != deflate_data.len() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "member deflate stream did not align with trailer",
+        ));
+    }
+    let expected_crc = u32::from_le_bytes([
+        data[deflate_end],
+        data[deflate_end + 1],
+        data[deflate_end + 2],
+        data[deflate_end + 3],
+    ]);
+    let actual_crc = crc32fast::hash(&out_slice[..actual_out]);
+    if actual_crc != expected_crc {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "CRC32 mismatch in gzip member (expected {expected_crc:08x}, got {actual_crc:08x})"
+            ),
+        ));
+    }
+    Ok(actual_out)
+}
+
+/// Raw pointer wrapper allowing workers to write into strictly disjoint slices
+/// of a pre-allocated output Vec without aliasing `&mut Vec<u8>`.
+#[derive(Clone, Copy)]
+pub(crate) struct DisjointOutPtr(*mut u8);
+unsafe impl Send for DisjointOutPtr {}
+unsafe impl Sync for DisjointOutPtr {}
+
+impl DisjointOutPtr {
+    #[inline]
+    pub(crate) fn as_ptr(self) -> *mut u8 {
+        self.0
+    }
+}
+
 /// Parse all BGZF blocks from compressed data
 fn parse_bgzf_blocks(data: &[u8]) -> io::Result<Vec<BgzfBlock>> {
-    let mut blocks = Vec::new();
-    let mut offset = 0;
-    let mut output_offset = 0;
+    const MAX_DEFLATE_EXPANSION: usize = 1032;
+    const EXPANSION_SLACK: usize = 64 * 1024;
 
-    while offset + 18 < data.len() {
-        // Check gzip magic
-        if data[offset] != 0x1f || data[offset + 1] != 0x8b {
-            break;
+    let mut blocks = Vec::new();
+    let mut offset = 0usize;
+    let mut output_offset = 0usize;
+
+    while offset < data.len() {
+        if offset + 18 > data.len() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Truncated BGZF block",
+            ));
+        }
+        // Check gzip magic, CM=DEFLATE, and reserved FLG bits
+        if data[offset] != 0x1f
+            || data[offset + 1] != 0x8b
+            || data[offset + 2] != 0x08
+            || (data[offset + 3] & 0xE0) != 0
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Invalid BGZF gzip header",
+            ));
         }
 
         // Must have FEXTRA flag
-        if data[offset + 3] & 0x04 == 0 {
-            break;
+        let flags = data[offset + 3];
+        if flags & 0x04 == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Missing FEXTRA flag in BGZF block",
+            ));
         }
 
         // Get XLEN
-        if offset + 12 > data.len() {
-            break;
-        }
         let xlen = u16::from_le_bytes([data[offset + 10], data[offset + 11]]) as usize;
-        if offset + 12 + xlen > data.len() {
-            break;
-        }
+        let extra_start = offset + 12;
+        let extra_end = extra_start
+            .checked_add(xlen)
+            .filter(|&e| e <= data.len())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Truncated BGZF FEXTRA"))?;
 
         // Find GZ subfield with block size
-        let extra_start = offset + 12;
-        let extra_field = &data[extra_start..extra_start + xlen];
+        let extra_field = &data[extra_start..extra_end];
         let mut block_size = None;
-        let mut pos = 0;
+        let mut pos = 0usize;
 
         while pos + 4 <= extra_field.len() {
             let subfield_id = &extra_field[pos..pos + 2];
@@ -97,48 +184,96 @@ fn parse_bgzf_blocks(data: &[u8]) -> io::Result<Vec<BgzfBlock>> {
                 }
             }
 
-            pos += 4 + subfield_len;
+            pos = match pos.checked_add(4).and_then(|p| p.checked_add(subfield_len)) {
+                Some(next) => next,
+                None => break,
+            };
         }
 
         let length = match block_size {
-            Some(l) if l > 0 && offset + l <= data.len() => l,
-            _ => break,
+            Some(l) if l >= 18 && offset.checked_add(l).is_some_and(|e| e <= data.len()) => l,
+            _ => {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Invalid BGZF block length",
+                ));
+            }
         };
+        let block_end = offset + length;
+        let deflate_end = block_end - 8;
 
         // Read ISIZE from trailer (last 4 bytes of block)
-        let isize = if length >= 8 {
-            let trailer_start = offset + length - 4;
-            u32::from_le_bytes([
-                data[trailer_start],
-                data[trailer_start + 1],
-                data[trailer_start + 2],
-                data[trailer_start + 3],
-            ])
-        } else {
-            0
-        };
+        let trailer_start = block_end - 4;
+        let isize = u32::from_le_bytes([
+            data[trailer_start],
+            data[trailer_start + 1],
+            data[trailer_start + 2],
+            data[trailer_start + 3],
+        ]);
 
         // Deflate data starts after the full gzip header (including optional fields)
-        let mut deflate_start = offset + 12 + xlen;
-        let flags = data[offset + 3];
+        let mut deflate_start = extra_end;
         // FNAME: null-terminated filename
         if flags & 0x08 != 0 {
-            while deflate_start < offset + length && data[deflate_start] != 0 {
-                deflate_start += 1;
-            }
-            deflate_start += 1; // skip null terminator
+            let nul = data[deflate_start..deflate_end]
+                .iter()
+                .position(|&b| b == 0)
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "Unterminated FNAME in BGZF")
+                })?;
+            deflate_start += nul + 1;
         }
         // FCOMMENT: null-terminated comment
         if flags & 0x10 != 0 {
-            while deflate_start < offset + length && data[deflate_start] != 0 {
-                deflate_start += 1;
-            }
-            deflate_start += 1;
+            let nul = data[deflate_start..deflate_end]
+                .iter()
+                .position(|&b| b == 0)
+                .ok_or_else(|| {
+                    io::Error::new(io::ErrorKind::InvalidData, "Unterminated FCOMMENT in BGZF")
+                })?;
+            deflate_start += nul + 1;
         }
         // FHCRC: 2-byte header CRC
         if flags & 0x02 != 0 {
+            if deflate_start + 2 > deflate_end {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Truncated FHCRC in BGZF",
+                ));
+            }
+            let expected_hcrc = u16::from_le_bytes([data[deflate_start], data[deflate_start + 1]]);
+            let actual_hcrc = (crc32fast::hash(&data[offset..deflate_start]) & 0xFFFF) as u16;
+            if actual_hcrc != expected_hcrc {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "FHCRC mismatch in BGZF block",
+                ));
+            }
             deflate_start += 2;
         }
+
+        if deflate_start > deflate_end {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "BGZF header exceeds block bounds",
+            ));
+        }
+
+        // Guard against crafted huge ISIZE values causing OOM before decode.
+        let deflate_len = deflate_end - deflate_start;
+        let max_plausible = deflate_len
+            .saturating_mul(MAX_DEFLATE_EXPANSION)
+            .saturating_add(EXPANSION_SLACK);
+        if (isize as usize) > max_plausible {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "BGZF block ISIZE exceeds maximum plausible DEFLATE expansion",
+            ));
+        }
+
+        let next_output_offset = output_offset.checked_add(isize as usize).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidData, "BGZF output size overflow")
+        })?;
 
         blocks.push(BgzfBlock {
             start: offset,
@@ -148,8 +283,8 @@ fn parse_bgzf_blocks(data: &[u8]) -> io::Result<Vec<BgzfBlock>> {
             deflate_start,
         });
 
-        output_offset += isize as usize;
-        offset += length;
+        output_offset = next_output_offset;
+        offset = block_end;
     }
 
     if blocks.is_empty() {
@@ -170,6 +305,7 @@ fn parse_bgzf_blocks(data: &[u8]) -> io::Result<Vec<BgzfBlock>> {
 /// decoder (`inflate_consume_first`) is stateless — there is no per-call
 /// decompressor to allocate/free — and carries NO C-FFI, so the BGZF /
 /// multi-member decode graph is FFI-free.
+#[allow(dead_code)]
 fn inflate_into(deflate_data: &[u8], output: &mut [u8]) -> io::Result<usize> {
     crate::decompress::inflate::consume_first_decode::inflate_consume_first(deflate_data, output)
 }
@@ -177,6 +313,7 @@ fn inflate_into(deflate_data: &[u8], output: &mut [u8]) -> io::Result<usize> {
 /// Public version of inflate_into for use by other modules.
 ///
 /// Pure-Rust inflate — no C-FFI in the decode graph.
+#[allow(dead_code)]
 pub fn inflate_into_pub(deflate_data: &[u8], output: &mut [u8]) -> io::Result<usize> {
     inflate_into(deflate_data, output)
 }
@@ -193,24 +330,25 @@ pub fn decompress_bgzf_parallel_to_vec(data: &[u8], num_threads: usize) -> io::R
         return Ok(Vec::new());
     }
 
-    let total_output: usize = blocks.iter().map(|b| b.isize as usize).sum();
-    let output = vec![0u8; total_output];
+    let total_output: usize = blocks
+        .iter()
+        .try_fold(0usize, |acc, b| acc.checked_add(b.isize as usize))
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "BGZF output size overflow"))?;
+    let mut output = vec![0u8; total_output];
 
     let num_blocks = blocks.len();
+    let num_threads = num_threads.max(1);
     let next_block = AtomicUsize::new(0);
     let had_error = std::sync::atomic::AtomicBool::new(false);
 
-    use std::cell::UnsafeCell;
-    struct OutputBuffer(UnsafeCell<Vec<u8>>);
-    unsafe impl Sync for OutputBuffer {}
-
-    let output_cell = OutputBuffer(UnsafeCell::new(output));
+    // Extract raw pointer ONCE before spawning workers so no worker creates
+    // overlapping `&mut Vec<u8>` references.
+    let base_ptr = DisjointOutPtr(output.as_mut_ptr());
 
     std::thread::scope(|scope| {
         for _ in 0..num_threads.min(num_blocks) {
             let blocks_ref = &blocks;
             let next_ref = &next_block;
-            let output_ref = &output_cell;
             let error_ref = &had_error;
 
             scope.spawn(move || {
@@ -221,25 +359,25 @@ pub fn decompress_bgzf_parallel_to_vec(data: &[u8], num_threads: usize) -> io::R
                     }
 
                     let block = &blocks_ref[idx];
+                    let out_start = block.output_offset;
                     let out_size = block.isize as usize;
-                    if out_size == 0 {
+                    if out_start
+                        .checked_add(out_size)
+                        .is_none_or(|e| e > total_output)
+                    {
+                        error_ref.store(true, Ordering::Relaxed);
                         continue;
                     }
 
-                    // Raw deflate: skip gzip header, stop before 8-byte trailer
-                    let deflate_end = block.start + block.length - 8;
-                    let deflate_data = &data[block.deflate_start..deflate_end];
-
-                    // SAFETY: Each block writes to a disjoint region
-                    let output_ptr = unsafe { (*output_ref.0.get()).as_mut_ptr() };
-                    let out_start = block.output_offset;
+                    // SAFETY: Each block writes to a disjoint `[out_start..out_start+out_size)`
+                    // region within `output`, and `output` is not accessed on any other thread
+                    // until `thread::scope` joins.
                     let out_slice = unsafe {
-                        std::slice::from_raw_parts_mut(output_ptr.add(out_start), out_size)
+                        std::slice::from_raw_parts_mut(base_ptr.as_ptr().add(out_start), out_size)
                     };
 
-                    match inflate_into(deflate_data, out_slice) {
-                        Ok(actual_out) if actual_out == out_size => {}
-                        _ => error_ref.store(true, Ordering::Relaxed),
+                    if inflate_and_verify_member(data, block, out_slice).is_err() {
+                        error_ref.store(true, Ordering::Relaxed);
                     }
                 }
             });
@@ -253,7 +391,7 @@ pub fn decompress_bgzf_parallel_to_vec(data: &[u8], num_threads: usize) -> io::R
         ));
     }
 
-    Ok(output_cell.0.into_inner())
+    Ok(output)
 }
 
 /// Parallel BGZF decompression writing to a generic writer.
@@ -306,10 +444,11 @@ fn decompress_bgzf_pipelined<W: Write>(
     let next_block = AtomicUsize::new(0);
     let had_error = std::sync::atomic::AtomicBool::new(false);
     let mut total = 0u64;
+    let mut write_error: Option<io::Error> = None;
 
     std::thread::scope(|scope| {
         // Spawn N decoder threads, each with its own reusable buffer
-        for _ in 0..num_threads.min(num_blocks) {
+        for _ in 0..num_threads.max(1).min(num_blocks) {
             let done_tx = done_tx.clone();
             let blocks_ref = &blocks;
             let next_ref = &next_block;
@@ -326,29 +465,19 @@ fn decompress_bgzf_pipelined<W: Write>(
 
                     let block = &blocks_ref[idx];
                     let out_size = block.isize as usize;
-                    if out_size == 0 {
-                        let _ = done_tx.send((idx, Vec::new()));
-                        continue;
-                    }
 
                     if buf.len() < out_size {
                         buf.resize(out_size, 0);
                     }
 
-                    let deflate_end = block.start + block.length - 8;
-                    let deflate_data = &data[block.deflate_start..deflate_end];
-
-                    let actual_out = match inflate_into(deflate_data, &mut buf[..out_size]) {
-                        Ok(n) if n == out_size => n,
-                        Ok(n) => {
-                            error_ref.store(true, Ordering::Relaxed);
-                            n
-                        }
-                        Err(_) => {
-                            error_ref.store(true, Ordering::Relaxed);
-                            0
-                        }
-                    };
+                    let actual_out =
+                        match inflate_and_verify_member(data, block, &mut buf[..out_size]) {
+                            Ok(n) => n,
+                            Err(_) => {
+                                error_ref.store(true, Ordering::Relaxed);
+                                0
+                            }
+                        };
 
                     // Transfer buffer ownership through the channel; swap in a
                     // fresh capacity-only Vec so the next block has a buffer to
@@ -367,22 +496,25 @@ fn decompress_bgzf_pipelined<W: Write>(
         // the next sequential block is available, then flush.
         let mut next_to_write = 0usize;
         let mut pending = std::collections::BTreeMap::<usize, Vec<u8>>::new();
-        let mut write_error: Option<io::Error> = None;
 
         for (idx, data_vec) in &done_rx {
             pending.insert(idx, data_vec);
 
             while let Some(block_data) = pending.remove(&next_to_write) {
                 if write_error.is_none() && !block_data.is_empty() {
-                    if let Err(e) = writer.write_all(&block_data) {
-                        write_error = Some(e);
+                    match writer.write_all(&block_data) {
+                        Ok(()) => total += block_data.len() as u64,
+                        Err(e) => write_error = Some(e),
                     }
-                    total += block_data.len() as u64;
                 }
                 next_to_write += 1;
             }
         }
     });
+
+    if let Some(e) = write_error {
+        return Err(e);
+    }
 
     if had_error.load(Ordering::Relaxed) {
         return Err(io::Error::new(
@@ -411,27 +543,16 @@ fn decompress_bgzf_streaming<W: Write>(data: &[u8], writer: &mut W) -> io::Resul
 
     for block in &blocks {
         let out_size = block.isize as usize;
-        if out_size == 0 {
-            continue;
-        }
-
         if out_size > buf.len() {
             buf.resize(out_size, 0);
         }
 
-        // Raw deflate data: between header and 8-byte trailer (CRC32 + ISIZE)
-        let deflate_end = block.start + block.length - 8;
-        let deflate_data = &data[block.deflate_start..deflate_end];
+        let actual_out = inflate_and_verify_member(data, block, &mut buf[..out_size])?;
 
-        let actual_out = inflate_into(deflate_data, &mut buf[..out_size]).map_err(|_| {
-            io::Error::new(
-                io::ErrorKind::InvalidData,
-                "deflate decompression failed in BGZF block",
-            )
-        })?;
-
-        writer.write_all(&buf[..actual_out])?;
-        total += actual_out as u64;
+        if actual_out > 0 {
+            writer.write_all(&buf[..actual_out])?;
+            total += actual_out as u64;
+        }
     }
     Ok(total)
 }
