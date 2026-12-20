@@ -19,6 +19,12 @@
 #   APT_SIGNING_KEY        GPG armored private key for the apt repo
 #   AUR_SSH_KEY            SSH private key registered on aur.archlinux.org
 #   CARGO_REGISTRY_TOKEN   crates.io API token (publish-new + publish-update)
+#   FORMULA_PR_TOKEN       Fine-grained token for this repo (Contents and Pull
+#                          requests: read and write) that pushes the formula
+#                          branch and opens its PR. A GITHUB_TOKEN push starts no
+#                          workflow, so CI never reports the ruleset's required
+#                          `build` check and the PR cannot merge. Without it the
+#                          job falls back to GITHUB_TOKEN and the PR waits.
 #   MACOS_CERT_P12         Developer ID Application cert (base64-encoded)
 #   MACOS_CERT_PASSWORD    Password for the cert
 #   NOTARYTOOL_APPLE_ID    Apple ID for notarization
@@ -387,7 +393,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: main
-          token: ${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.FORMULA_PR_TOKEN || secrets.GITHUB_TOKEN }}
           fetch-depth: 0
           submodules: true
 
@@ -482,18 +488,27 @@ jobs:
       # ---- Sync formula via PR (idempotent + zombie-PR-free) ----------------
       - name: Sync formula update via PR
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.FORMULA_PR_TOKEN || secrets.GITHUB_TOKEN }}
+          HAS_FORMULA_PR_TOKEN: ${{ secrets.FORMULA_PR_TOKEN != '' }}
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ "$HAS_FORMULA_PR_TOKEN" = true ]; then
+            OWNER=$(gh api user --jq '"\(.login) \(.id)"')
+            git config user.name  "${OWNER% *}"
+            git config user.email "${OWNER#* }+${OWNER% *}@users.noreply.github.com"
+          else
+            echo "::warning::FORMULA_PR_TOKEN is not set: the formula PR's push starts no CI, so its required build check never reports and it cannot merge"
+            git config user.name  "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+          fi
 
           BRANCH="release/formula-${VERSION}"
 
-          # Close stale PRs FIRST — even if main already matches and we're
-          # about to no-op below, we still want to clear any zombie PRs that
-          # an earlier failed run may have left open. The v0.7.1 release left
-          # PR #105 stuck open this way.
-          STALE=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[].number')
+          # Close stale PRs FIRST — every open formula PR, for this version or an
+          # older one — even if main already matches and we're about to no-op
+          # below. A formula PR left open by an earlier release is superseded by
+          # this one: v1.0.2's #492 and v1.1.0's #497 sat open until v1.1.1.
+          STALE=$(gh pr list --base main --state open --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("release/formula-")) | .number')
           for n in $STALE; do
             echo "Closing stale formula PR #$n"
             gh pr close "$n" --comment "Superseded by current release run."
