@@ -71,6 +71,7 @@ path = "src/main.rs"
 # removed. (C-FFI remains ONLY for COMPRESSION — ISA-L/libdeflate/zlib-ng — and
 # behind dev/test code as differential oracles.)
 default = ["pure-rust-inflate", "near-opt-bt-probebudget"]
+danger = []
 # `near-opt-bt-probebudget` is DEFAULT since the bt-probebudget promotion
 # (PR #401 + the frozen-census box verdict, sprint-2026-09-25 "CENSUS RESULT"):
 # the per-descent probe budget (static 48) is the shipped parse shape —
