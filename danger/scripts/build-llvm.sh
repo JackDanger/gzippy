@@ -4,7 +4,8 @@ if [ $# -ne 2 ]; then
   echo "usage: build-llvm.sh PORT_TREE OUTPUT
   Builds through Danger's LLVM path: rattle mir for each crate, then mir-llvm and clang -O3.
   RATTLE names the compiler, RATTLE_SOURCES its checkout (with bazel-bin/library built),
-  MIR_LLVM the tools/mir-llvm directory, CPU the target CPU (default x86-64-v3)." >&2
+  MIR_LLVM the tools/mir-llvm directory. TARGET is x86_64 (default) or aarch64, and CPU the
+  target CPU: x86-64-v3 for x86_64, and armv8-a for aarch64, the baseline every arm64 Linux runs." >&2
   exit 2
 fi
 here=$(readlink -f "$(dirname "$0")")
@@ -20,7 +21,7 @@ mkdir -p "$work"
 lib=core,os,access,heap,global,alloc,std
 
 cargo build --release --offline --quiet --manifest-path "$ML/Cargo.toml" --target-dir "$work/mir-llvm" || exit 1
-library=$work/library
+library=$work/library-$(sha256sum < "$RATTLE" | cut -c1-16)
 "$ML/library.sh" --rattle "$RATTLE" --sources "$S" --library "$S/bazel-bin/library" --mode release --output "$library" || exit 1
 mirs=()
 for crate in core os access heap global alloc std; do
@@ -54,5 +55,11 @@ version=$(awk -F'"' '/^version = / { print $2; exit }' "$tree/Cargo.toml")
 compile gzippy "$tree/src/main.rs" 2021 "${features[@]}" \
   --env "gzippy/CARGO_PKG_VERSION=$version" --env gzippy/CARGO_PKG_NAME=gzippy --env gzippy/BUILD_FLAVOR=parallel-sm+pure
 
-MIR_LLVM_REAL=$work/mir-llvm/release/mir-llvm MIR_LLVM=$here/mir-llvm-declare.sh CPU=${CPU:-x86-64-v3} \
-  "$ML/compile.sh" --crate gzippy --target x86_64 --output "$output" "${mirs[@]}"
+target=${TARGET:-x86_64}
+case $target in
+  x86_64) cpu=${CPU:-x86-64-v3} ;;
+  aarch64) cpu=${CPU:-armv8-a} ;;
+  *) echo "build-llvm.sh: TARGET is x86_64 or aarch64, not $target" >&2; exit 2 ;;
+esac
+MIR_LLVM_REAL=$work/mir-llvm/release/mir-llvm MIR_LLVM=$here/mir-llvm-declare.sh CPU=$cpu \
+  "$ML/compile.sh" --crate gzippy --target "$target" --output "$output" "${mirs[@]}"
