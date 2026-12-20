@@ -19,6 +19,10 @@ jobs:
   build-deb:
     name: Build Debian ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04 # glibc floor, see GLIBC_CEILING in release.yml
+    defaults:
+      run:
+        shell: bash
     strategy:
       matrix:
         include:
@@ -28,6 +32,12 @@ jobs:
             runner: ubuntu-24.04-arm
 
     steps:
+      - name: Prepare build container
+        run: |
+          apt-get update
+          apt-get install -y build-essential ca-certificates curl git gh python3 sudo
+          git config --global --add safe.directory '*'
+
       - uses: actions/checkout@v6
         with:
           submodules: true
@@ -50,6 +60,9 @@ jobs:
 
       - name: Build Debian packages
         run: dpkg-buildpackage -us -uc -b -d
+
+      - name: Check glibc ceiling
+        run: scripts/check_glibc_ceiling.sh debian/gzippy/usr/bin/gzippy 2.35
 
       - name: Test gzippy package
         run: |

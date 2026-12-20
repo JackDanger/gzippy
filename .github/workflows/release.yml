@@ -57,6 +57,12 @@ env:
   # CARGO_BUILD_* var (falls back to config's build.rustflags), while a
   # defined-but-empty RUSTFLAGS clears it (verified on cargo 1.97).
   RUSTFLAGS: ""
+  # Linux artifacts are built in an ubuntu:22.04 container (glibc 2.35) so they
+  # run on Debian 12, Ubuntu 22.04 and RHEL 9. A binary needs at least the glibc
+  # symbols its build host's headers hand out: v1.1.0, built on ubuntu-latest,
+  # needed 2.38. A container rather than the ubuntu-22.04 runner label, because
+  # GitHub retires that label on 2027-04-17. check_glibc_ceiling.sh enforces it.
+  GLIBC_CEILING: "2.35"
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -117,6 +123,10 @@ jobs:
     name: Binary / ${{ matrix.target }}
     needs: prepare
     runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -138,16 +148,26 @@ jobs:
             cross_target: x86_64-apple-darwin
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
+            container: ubuntu:22.04
             apt_extras: cmake
             features: --features gzippy-native
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-latest
+            container: ubuntu:22.04
             apt_extras: cmake nasm autoconf automake libtool
             features: --features gzippy-native,isal-compression
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       TAG:     ${{ needs.prepare.outputs.tag }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - name: Prepare build container
+        if: matrix.container != ''
+        run: |
+          apt-get update
+          apt-get install -y build-essential ca-certificates curl git gh python3 sudo
+          git config --global --add safe.directory '*'
+
       - uses: actions/checkout@v6
         with:
           submodules: true
@@ -182,7 +202,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target/
-          key: release-${{ matrix.target }}-${{ hashFiles('**/Cargo.lock') }}
+          key: release-${{ matrix.target }}-${{ matrix.container || 'host' }}-${{ hashFiles('**/Cargo.lock') }}
 
       - name: Install Linux build deps
         if: steps.skip.outputs.skip == 'false' && runner.os == 'Linux' && matrix.apt_extras != ''
@@ -202,6 +222,10 @@ jobs:
       - name: Build
         if: steps.skip.outputs.skip == 'false'
         run: cargo build --release --target ${{ matrix.target }} ${{ matrix.features }}
+
+      - name: Check glibc ceiling
+        if: steps.skip.outputs.skip == 'false' && runner.os == 'Linux'
+        run: scripts/check_glibc_ceiling.sh target/${{ matrix.target }}/release/gzippy "$GLIBC_CEILING"
 
       - name: Sign and notarize (macOS only)
         if: steps.skip.outputs.skip == 'false' && runner.os == 'macOS'
@@ -258,6 +282,10 @@ jobs:
     name: Deb / ${{ matrix.arch }}
     needs: prepare
     runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04
+    defaults:
+      run:
+        shell: bash
     strategy:
       fail-fast: false
       matrix:
@@ -269,7 +297,14 @@ jobs:
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
       TAG:     ${{ needs.prepare.outputs.tag }}
+      GH_REPO: ${{ github.repository }}
     steps:
+      - name: Prepare build container
+        run: |
+          apt-get update
+          apt-get install -y build-essential ca-certificates curl git gh python3 sudo
+          git config --global --add safe.directory '*'
+
       - uses: actions/checkout@v6
         with:
           submodules: true
@@ -312,6 +347,10 @@ jobs:
       - name: Build .deb
         if: steps.skip.outputs.skip == 'false'
         run: dpkg-buildpackage -us -uc -b -d
+
+      - name: Check glibc ceiling
+        if: steps.skip.outputs.skip == 'false'
+        run: scripts/check_glibc_ceiling.sh debian/gzippy/usr/bin/gzippy "$GLIBC_CEILING"
 
       - name: Smoke test installation
         if: steps.skip.outputs.skip == 'false'
