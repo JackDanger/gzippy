@@ -115,8 +115,7 @@ impl CombinedLUT {
 
         // Allocate table
         let table_vec = vec![CacheEntry::default(); COMBINED_LUT_SIZE];
-        let table_ptr = Box::into_raw(table_vec.into_boxed_slice());
-        let mut table = unsafe { Box::from_raw(table_ptr as *mut [CacheEntry; COMBINED_LUT_SIZE]) };
+        let mut table: Box<[CacheEntry; COMBINED_LUT_SIZE]> = crate::utils::boxed_array(table_vec);
 
         // Build Huffman codes
         let (codes, code_lens) = build_huffman_codes(lit_len_lens)?;

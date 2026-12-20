@@ -55,10 +55,7 @@ impl HtMatchfinder {
     /// C: `ht_matchfinder_init(struct ht_matchfinder *mf)` (:65)
     pub(crate) fn new() -> Self {
         let mut mf = Self {
-            hash_tab: vec![0 as MfPos; HASH_TAB_ENTRIES]
-                .into_boxed_slice()
-                .try_into()
-                .expect("exact size"),
+            hash_tab: crate::utils::boxed_array(vec![0 as MfPos; HASH_TAB_ENTRIES]),
         };
         mf.init();
         mf

@@ -129,8 +129,7 @@ impl PackedLUT {
     pub fn build(lit_len_lens: &[u8], _dist_lens: &[u8]) -> io::Result<Self> {
         // Allocate table
         let table_vec = vec![PackedEntry::default(); PACKED_LUT_SIZE];
-        let table_ptr = Box::into_raw(table_vec.into_boxed_slice());
-        let mut table = unsafe { Box::from_raw(table_ptr as *mut [PackedEntry; PACKED_LUT_SIZE]) };
+        let mut table: Box<[PackedEntry; PACKED_LUT_SIZE]> = crate::utils::boxed_array(table_vec);
 
         // Build Huffman codes
         let (codes, code_lens) = build_huffman_codes(lit_len_lens)?;

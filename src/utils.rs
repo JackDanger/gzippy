@@ -466,3 +466,20 @@ pub fn mmap_stdin_regular_from_start() -> Option<memmap2::Mmap> {
     std::mem::forget(f);
     result
 }
+
+#[cfg(not(feature = "danger"))]
+pub(crate) fn boxed_array<T: Copy, const N: usize>(items: Vec<T>) -> Box<[T; N]> {
+    let len = items.len();
+    items
+        .into_boxed_slice()
+        .try_into()
+        .unwrap_or_else(|_| panic!("boxed_array: {len} items for an array of {N}"))
+}
+
+#[cfg(feature = "danger")]
+pub(crate) fn boxed_array<T: Copy, const N: usize>(items: Vec<T>) -> Box<[T; N]> {
+    assert_eq!(items.len(), N, "boxed_array: {} items for an array of {N}", items.len());
+    let mut boxed = Box::new([items[0]; N]);
+    boxed.copy_from_slice(&items);
+    boxed
+}

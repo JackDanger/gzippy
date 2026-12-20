@@ -121,10 +121,7 @@ impl Default for WidthRing {
 
 impl WidthRing {
     pub fn new() -> Self {
-        let mut ring: Box<[u16; RING_SIZE]> = vec![0u16; RING_SIZE]
-            .into_boxed_slice()
-            .try_into()
-            .expect("RING_SIZE-sized box");
+        let mut ring: Box<[u16; RING_SIZE]> = crate::utils::boxed_array(vec![0u16; RING_SIZE]);
         Self::init_marker_zone(&mut ring);
         WidthRing {
             window16: ring,
