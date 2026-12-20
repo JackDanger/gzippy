@@ -17,6 +17,22 @@ mod arena {
 
     use allocator_api2::alloc::{AllocError, Allocator, Global, Layout};
 
+    #[cfg(not(feature = "danger"))]
+    type Block = NonNull<[u8]>;
+    #[cfg(feature = "danger")]
+    type Block = NonNull<u8>;
+
+    #[cfg(not(feature = "danger"))]
+    fn block(start: NonNull<u8>, len: usize) -> Block {
+        NonNull::slice_from_raw_parts(start, len)
+    }
+
+    #[cfg(feature = "danger")]
+    fn block(start: NonNull<u8>, len: usize) -> Block {
+        let _ = len;
+        start
+    }
+
     /// Stateless rpmalloc-backed allocator (vendor `RpmallocAllocator<T>`).
     ///
     /// Huge allocations route through `SlabAlloc` (retain resident blocks
@@ -411,7 +427,7 @@ mod arena {
     pub struct SlabAlloc;
 
     impl SlabAlloc {
-        fn alloc_huge(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        fn alloc_huge(&self, layout: Layout) -> Result<Block, AllocError> {
             // Sub-MiB blocks (the 128 KiB marker/data segments under a lowered
             // threshold) round to 128 KiB so they don't waste 8x via the 1 MiB
             // granularity (which would itself inflate faults).
@@ -438,7 +454,7 @@ mod arena {
                     s.live.insert(addr, (bs, align, HugeBackend::Sys));
                 }
                 SYS_HUGE_ALLOCS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                return Ok(NonNull::slice_from_raw_parts(
+                return Ok(block(
                     unsafe { NonNull::new_unchecked(addr as *mut u8) },
                     layout.size(),
                 ));
@@ -473,7 +489,7 @@ mod arena {
                     let (p, b, a) = s.free.swap_remove(pos);
                     s.current_free_bytes -= b;
                     s.live.insert(p, (b, a, HugeBackend::Rp));
-                    return Ok(NonNull::slice_from_raw_parts(
+                    return Ok(block(
                         unsafe { NonNull::new_unchecked(p as *mut u8) },
                         layout.size(),
                     ));
@@ -516,7 +532,7 @@ mod arena {
                 let mut s = slab_state().lock().unwrap();
                 s.live.insert(p as usize, (bs, align, HugeBackend::Rp));
             }
-            Ok(NonNull::slice_from_raw_parts(
+            Ok(block(
                 unsafe { NonNull::new_unchecked(p) },
                 layout.size(),
             ))
@@ -607,9 +623,9 @@ mod arena {
     }
 
     unsafe impl Allocator for SlabAlloc {
-        fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        fn allocate(&self, layout: Layout) -> Result<Block, AllocError> {
             if layout.size() == 0 {
-                return Ok(NonNull::slice_from_raw_parts(NonNull::dangling(), 0));
+                return Ok(block(NonNull::dangling(), 0));
             }
             if layout.size() >= slab_threshold() {
                 return self.alloc_huge(layout);
@@ -619,7 +635,7 @@ mod arena {
             if ptr.is_null() {
                 return Err(AllocError);
             }
-            Ok(NonNull::slice_from_raw_parts(
+            Ok(block(
                 unsafe { NonNull::new_unchecked(ptr) },
                 layout.size(),
             ))
@@ -641,11 +657,11 @@ mod arena {
             ptr: NonNull<u8>,
             old_layout: Layout,
             new_layout: Layout,
-        ) -> Result<NonNull<[u8]>, AllocError> {
+        ) -> Result<Block, AllocError> {
             // Resident slab block already big enough → reuse in place.
             if let Some((bs, a)) = self.live_block(ptr) {
                 if bs >= new_layout.size() && a >= new_layout.align() {
-                    return Ok(NonNull::slice_from_raw_parts(ptr, new_layout.size()));
+                    return Ok(block(ptr, new_layout.size()));
                 }
             }
             // Otherwise: allocate new + copy + free old (routes consistently).
@@ -666,10 +682,10 @@ mod arena {
             ptr: NonNull<u8>,
             old_layout: Layout,
             new_layout: Layout,
-        ) -> Result<NonNull<[u8]>, AllocError> {
+        ) -> Result<Block, AllocError> {
             // Keep the larger resident slab block; just report the new len.
             if self.live_block(ptr).is_some() {
-                return Ok(NonNull::slice_from_raw_parts(ptr, new_layout.size()));
+                return Ok(block(ptr, new_layout.size()));
             }
             let new = self.allocate(new_layout)?;
             unsafe {
@@ -717,7 +733,7 @@ mod arena {
     }
 
     unsafe impl Allocator for RpmallocAlloc {
-        fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
+        fn allocate(&self, layout: Layout) -> Result<Block, AllocError> {
             // Gate consulted ONLY for routing new huge allocations; small
             // allocations and the gate-off path are today's raw rpmalloc,
             // bit-for-bit.
@@ -726,7 +742,7 @@ mod arena {
             }
             ensure_thread_initialized();
             if layout.size() == 0 {
-                return Ok(NonNull::slice_from_raw_parts(NonNull::dangling(), 0));
+                return Ok(block(NonNull::dangling(), 0));
             }
             let ptr = if layout.align() <= 16 {
                 unsafe { rpmalloc_sys::rpmalloc(layout.size()) }
@@ -736,7 +752,7 @@ mod arena {
             if ptr.is_null() {
                 return Err(AllocError);
             }
-            Ok(NonNull::slice_from_raw_parts(
+            Ok(block(
                 unsafe { NonNull::new_unchecked(ptr.cast()) },
                 layout.size(),
             ))
@@ -768,7 +784,7 @@ mod arena {
             ptr: NonNull<u8>,
             old_layout: Layout,
             new_layout: Layout,
-        ) -> Result<NonNull<[u8]>, AllocError> {
+        ) -> Result<Block, AllocError> {
             // Slab blocks stay in the slab domain (pointer-keyed, see
             // deallocate); SlabAlloc::grow reuses a resident block in place
             // when its true size already fits.
@@ -795,7 +811,7 @@ mod arena {
             ptr: NonNull<u8>,
             old_layout: Layout,
             new_layout: Layout,
-        ) -> Result<NonNull<[u8]>, AllocError> {
+        ) -> Result<Block, AllocError> {
             if SLAB_EVER_ENGAGED.load(std::sync::atomic::Ordering::Acquire)
                 && SlabAlloc.live_block(ptr).is_some()
             {
