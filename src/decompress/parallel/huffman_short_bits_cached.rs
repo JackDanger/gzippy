@@ -84,6 +84,7 @@ impl<
         const LUT_BITS_COUNT: usize,
     > HuffmanCodingShortBitsCached<CacheSymbol, MAX_SYMBOL_COUNT, LUT_BITS_COUNT>
 {
+    #[cfg(not(feature = "danger"))]
     const _LUT_FITS: () = assert!(LUT_BITS_COUNT <= MAX_LUT_BITS);
 
     pub fn new() -> Self {

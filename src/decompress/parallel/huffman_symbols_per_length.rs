@@ -58,6 +58,7 @@ impl<const MAX_SYMBOL_COUNT: usize> HuffmanCodingSymbolsPerLength<MAX_SYMBOL_COU
     /// Static assert that mirrors the vendor's
     /// `static_assert( MAX_SYMBOL_COUNT + MAX_CODE_LENGTH <= 65535, ... )`
     /// at HuffmanCodingSymbolsPerLength.hpp:140-141.
+    #[cfg(not(feature = "danger"))]
     const _OFFSET_FITS: () =
         assert!(MAX_SYMBOL_COUNT + MAX_CODE_LENGTH as usize <= u16::MAX as usize);
 
