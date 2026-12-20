@@ -48,6 +48,7 @@ cargo build --release --manifest-path target/danger/port/Cargo.toml --features p
 danger/scripts/diff.sh                      # every replaced crate against the real one
 danger/scripts/diff.sh memchr walkdir       # some of them
 OURS=target/danger/gzippy-o3 danger/scripts/m1-gate.sh
+THREADS=16 OURS=target/danger/gzippy-o3 danger/scripts/m1-gate.sh
 danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
 ```
 
@@ -58,7 +59,7 @@ danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
   - The fixtures cover edge cases: empty, page-sized and odd files, pipes, directories, links,
     unreadable directories, times before 1970, every `strerror` code, and aligned allocations.
   - Only `core_affinity` has an expected difference, because Danger can't pin a thread yet.
-- **`m1-gate.sh`** is the byte gate for `gzippy -d -p1`. It makes its cases once from
+- **`m1-gate.sh`** is the byte gate for `gzippy -d`, at `-p1` or at `-p$THREADS`. It makes its cases once from
   `test_data`, `corpus/silesia_blocks` and `benchmark_data/silesia.tar.xz`:
   - each file compressed by gzip at `-1`, `-6` and `-9`, and by gzippy at `-6 -p4` and `-1 -p1`;
   - plus two members, trailing garbage, trailing zeros, truncations, a bad CRC, a flipped byte, a

@@ -5,6 +5,7 @@ REF=${REF:-$root/target/release/gzippy}
 : "${OURS:?OURS must name the Danger build of gzippy}"
 SRC=${SRC:-$root}
 W=${WORK:-$root/target/danger/m1-gate}
+THREADS=${THREADS:-1}
 C=$W/cases
 mkdir -p "$C" "$W/run"
 
@@ -43,14 +44,14 @@ ln -sfn "$OURS" "$ours_dir/gzippy"
 
 observe() {
   local binary=$1 case=$2 out=$3
-  "$binary" -d -c -p1 < "$case" > "$out.stdout" 2> "$out.stderr"
+  "$binary" -d -c -p"$THREADS" < "$case" > "$out.stdout" 2> "$out.stderr"
   echo "stream exit $?" > "$out.facts"
   sha256sum < "$out.stdout" | cut -c1-64 >> "$out.facts"
   cat "$out.stderr" >> "$out.facts"
   local file=$W/run/file.gz
   cp -p "$case" "$file"
   touch -d '2001-02-03 04:05:06.789' "$file"
-  "$binary" -d -p1 -k "$file" > "$out.file-stdout" 2> "$out.file-stderr"
+  "$binary" -d -p"$THREADS" -k "$file" > "$out.file-stdout" 2> "$out.file-stderr"
   echo "file exit $?" >> "$out.facts"
   cat "$out.file-stdout" "$out.file-stderr" >> "$out.facts"
   if [ -e "$W/run/file" ]; then
@@ -74,5 +75,5 @@ for case in "$C"/*.gz; do
     diff "$W/run/$name.ref.facts" "$W/run/$name.ours.facts" | head -8
   fi
 done
-echo "m1 gate: $same of $total cases identical (stdout sha256, exit status, stderr, -k output, mtime and mode)"
+echo "decode gate at -p$THREADS: $same of $total cases identical (stdout sha256, exit status, stderr, -k output, mtime and mode)"
 [ "$same" -eq "$total" ]
