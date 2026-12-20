@@ -1542,19 +1542,16 @@ fn disable_sparse_tier_if_small(cfg: &mut LazyPeekCostGateCfg, input_total_len: 
 /// longer than the primary; otherwise returns the inputs unchanged.
 /// Compute the distance from `pos` to a 32-bit hash-table entry `cand`,
 /// remaining valid past 4 GiB (unlike `pos.wrapping_sub(cand as usize)` which
-/// breaks once `pos >= 2^32 + WINDOW`). Returns `usize::MAX` for `NO_POS` or
-/// any distance exceeding `pos`.
+/// breaks once `pos >= 2^32 + WINDOW`).
 #[inline(always)]
 fn dist_from_u32(pos: usize, cand: u32) -> usize {
+    if pos <= u32::MAX as usize {
+        return pos.wrapping_sub(cand as usize);
+    }
     if cand == NO_POS {
         return usize::MAX;
     }
-    let d = (pos as u32).wrapping_sub(cand) as usize;
-    if d <= pos {
-        d
-    } else {
-        usize::MAX
-    }
+    (pos as u32).wrapping_sub(cand) as usize
 }
 
 #[inline(always)]

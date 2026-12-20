@@ -264,6 +264,11 @@ pub struct PipelinedGzEncoder {
     container: ContainerKind,
 }
 
+#[inline(never)]
+fn flush_writer<W: Write>(writer: &mut W) -> io::Result<()> {
+    writer.flush()
+}
+
 impl PipelinedGzEncoder {
     pub fn new(compression_level: u32, num_threads: usize) -> Self {
         Self {
@@ -369,7 +374,7 @@ impl PipelinedGzEncoder {
         // (which may emit different bytes than T1 — CLAUDE.md STEP 2 allows this).
         if self.compression_level <= 12 && self.num_threads == 1 {
             let n = self.compress_exact_to_writer(data, &mut writer)?;
-            writer.flush()?;
+            flush_writer(&mut writer)?;
             return Ok(n);
         }
         if data.is_empty() {
@@ -395,7 +400,7 @@ impl PipelinedGzEncoder {
                     writer.write_all(&adler32(data).to_be_bytes())?; // empty Adler-32 = 1
                 }
             }
-            writer.flush()?;
+            flush_writer(&mut writer)?;
             return Ok(0);
         }
         if self.compression_level == 0 {
@@ -424,7 +429,7 @@ impl PipelinedGzEncoder {
                     writer.write_all(&adler32(data).to_be_bytes())?;
                 }
             }
-            writer.flush()?;
+            flush_writer(&mut writer)?;
             return Ok(data.len() as u64);
         }
         self.compress_parallel_pipeline_pure(data, writer)?;
@@ -847,7 +852,7 @@ impl PipelinedGzEncoder {
             }
         }
 
-        writer.flush()?;
+        flush_writer(&mut writer)?;
         Ok(())
     }
 

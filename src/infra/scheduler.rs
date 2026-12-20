@@ -224,6 +224,21 @@ impl BlockSlot {
 /// 2. 1 dedicated writer thread writes blocks in order
 /// 3. All threads run concurrently - no blocking on I/O
 ///
+#[cold]
+#[inline(never)]
+fn store_write_error(slot: &std::sync::Mutex<Option<io::Error>>, err: io::Error) {
+    *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(err);
+}
+
+#[cold]
+#[inline(never)]
+fn take_write_error(slot: &std::sync::Mutex<Option<io::Error>>) -> io::Error {
+    slot.lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .take()
+        .unwrap_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "write error"))
+}
+
 /// The writer consumes blocks in order while workers compress later blocks in
 /// parallel. Its reorder window bounds the compressed output held in memory.
 pub fn compress_parallel<W, F>(
@@ -339,7 +354,7 @@ where
                 let write_start = Instant::now();
                 let t1 = crate::infra::trace_spans::now_us();
                 if let Err(e) = splicer.splice_to(&mut w, slot.data(), slot.meta()) {
-                    *write_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+                    store_write_error(&write_error, e);
                     cancelled.store(true, Ordering::Release);
                     break;
                 }
@@ -357,7 +372,7 @@ where
             // after the final BFINAL block).
             if !cancelled.load(Ordering::Acquire) {
                 if let Err(e) = splicer.finish(&mut w) {
-                    *write_error.lock().unwrap_or_else(|p| p.into_inner()) = Some(e);
+                    store_write_error(&write_error, e);
                     cancelled.store(true, Ordering::Release);
                 }
             }
@@ -396,10 +411,10 @@ where
         // Wait for writer to finish and get it back
         let w = writer_handle.join().unwrap();
 
-        if let Some(err) = write_error.lock().unwrap_or_else(|p| p.into_inner()).take() {
+        if cancelled.load(Ordering::Acquire) {
             // Cancelled (and possibly partially spliced) run: callers return
             // Err and must skip any per-slot combine loop.
-            Err(err)
+            Err(take_write_error(&write_error))
         } else {
             // The Ok contract carries "every block was initialized": the
             // library layer's CRC combine loop (`assume_init_read` over every
