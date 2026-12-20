@@ -511,7 +511,6 @@ memmap2 = "0.9"
 
 # Error handling
 anyhow = "1.0"
-thiserror = "1.0"
 
 # CRC32 (hardware-accelerated on ARM/x86)
 crc32fast = "1.4"

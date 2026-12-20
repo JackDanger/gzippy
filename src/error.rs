@@ -1,26 +1,19 @@
 use std::fmt;
 use std::io;
-use thiserror::Error;
 
-#[derive(Error, Debug)]
+#[derive(Debug)]
 #[allow(dead_code)]
 pub enum GzippyError {
-    #[error("IO error: {0}")]
-    Io(#[from] io::Error),
+    Io(io::Error),
 
-    #[error("Compression error: {0}")]
     Compression(String),
 
-    #[error("Decompression error: {0}")]
     Decompression(String),
 
-    #[error("Invalid argument: {0}")]
     InvalidArgument(String),
 
-    #[error("Invalid compression level: {0}")]
     InvalidLevel(u8),
 
-    #[error("Invalid block size: {0}")]
     InvalidBlockSize(String),
 
     /// Pure `strerror(3)` text ("No such file or directory", "Permission
@@ -29,20 +22,17 @@ pub enum GzippyError {
     /// `program: pathname: strerror(errno)` — the operating system's errno
     /// text, never a gzippy-specific wording and never a duplicated pathname.
     /// Built with [`GzippyError::os`].
-    #[error("{0}")]
     Sys(String),
 
     /// `get_method` (gzip.c:1473-1475): `"\n%s: %s: not in gzip format\n"` —
     /// ERROR class, exit 1. The leading blank line is part of gzip's
     /// observable stderr (separating the message from any partial output);
     /// renderers see it via [`GzippyError::has_leading_blank_line`].
-    #[error("not in gzip format")]
     NotInGzipFormat,
 
     /// `read_error` (util.c:394-402), which gzip ties to EOF before/inside
     /// the gzip magic: `"\ngzip: NAME: unexpected end of file"` — same
     /// leading-blank-line contract as [`GzippyError::NotInGzipFormat`].
-    #[error("unexpected end of file")]
     UnexpectedEof,
 
     /// GNU getopt's usage-error framing for an unparseable command line.
@@ -53,24 +43,64 @@ pub enum GzippyError {
     /// -- 'Q'", "option requires an argument -- 'S'", "option '--suffix'
     /// requires an argument"); main's `gzippy: ` prefix + newline + the Try
     /// line reproduce gzip's two-line stderr exactly.
-    #[error("{0}\nTry `gzippy --help' for more information.")]
     Usage(String),
 
-    #[error("Thread error: {0}")]
     Thread(String),
 
-    #[error("Internal error: {0}")]
     Internal(String),
 
-    #[error("Parse error: {0}")]
     Parse(String),
 
-    #[error("Unsupported format: {0}")]
     UnsupportedFormat(String),
 
-    #[error("WalkDir error: {0}")]
-    WalkDir(#[from] walkdir::Error),
+    WalkDir(walkdir::Error),
 }
+
+impl fmt::Display for GzippyError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GzippyError::Io(e) => write!(f, "IO error: {e}"),
+            GzippyError::Compression(m) => write!(f, "Compression error: {m}"),
+            GzippyError::Decompression(m) => write!(f, "Decompression error: {m}"),
+            GzippyError::InvalidArgument(m) => write!(f, "Invalid argument: {m}"),
+            GzippyError::InvalidLevel(l) => write!(f, "Invalid compression level: {l}"),
+            GzippyError::InvalidBlockSize(m) => write!(f, "Invalid block size: {m}"),
+            GzippyError::Sys(m) => f.write_str(m),
+            GzippyError::NotInGzipFormat => f.write_str("not in gzip format"),
+            GzippyError::UnexpectedEof => f.write_str("unexpected end of file"),
+            GzippyError::Usage(m) => write!(f, "{m}\nTry `gzippy --help' for more information."),
+            GzippyError::Thread(m) => write!(f, "Thread error: {m}"),
+            GzippyError::Internal(m) => write!(f, "Internal error: {m}"),
+            GzippyError::Parse(m) => write!(f, "Parse error: {m}"),
+            GzippyError::UnsupportedFormat(m) => write!(f, "Unsupported format: {m}"),
+            GzippyError::WalkDir(e) => write!(f, "WalkDir error: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for GzippyError {
+    #[cfg(not(feature = "danger"))]
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            GzippyError::Io(e) => Some(e),
+            GzippyError::WalkDir(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<io::Error> for GzippyError {
+    fn from(e: io::Error) -> Self {
+        GzippyError::Io(e)
+    }
+}
+
+impl From<walkdir::Error> for GzippyError {
+    fn from(e: walkdir::Error) -> Self {
+        GzippyError::WalkDir(e)
+    }
+}
+
 
 #[allow(dead_code)]
 impl GzippyError {
