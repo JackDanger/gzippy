@@ -319,7 +319,7 @@ mod tests {
 
         let mut n = os.next;
         if os.bitcount > 0 {
-            os.buf[n] = os.bitbuf as u8;
+            os.buf[n].write(os.bitbuf as u8);
             n += 1;
         }
         buf.truncate(n);

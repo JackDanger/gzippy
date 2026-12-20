@@ -1540,6 +1540,23 @@ fn disable_sparse_tier_if_small(cfg: &mut LazyPeekCostGateCfg, input_total_len: 
 /// every position, which is the always-2-bucket shape measured too costly). Returns `(length, dist)` upgraded to the second
 /// candidate's match iff it is both a valid, in-window distance AND strictly
 /// longer than the primary; otherwise returns the inputs unchanged.
+/// Compute the distance from `pos` to a 32-bit hash-table entry `cand`,
+/// remaining valid past 4 GiB (unlike `pos.wrapping_sub(cand as usize)` which
+/// breaks once `pos >= 2^32 + WINDOW`). Returns `usize::MAX` for `NO_POS` or
+/// any distance exceeding `pos`.
+#[inline(always)]
+fn dist_from_u32(pos: usize, cand: u32) -> usize {
+    if cand == NO_POS {
+        return usize::MAX;
+    }
+    let d = (pos as u32).wrapping_sub(cand) as usize;
+    if d <= pos {
+        d
+    } else {
+        usize::MAX
+    }
+}
+
 #[inline(always)]
 fn bucket2_upgrade<const GZIP_HASH: bool>(
     pos: usize,
@@ -1552,9 +1569,9 @@ fn bucket2_upgrade<const GZIP_HASH: bool>(
     if !bucket2.enabled || length > bucket2.gate_max_len {
         return (length, dist);
     }
-    let dist2 = pos.wrapping_sub(cand2 as usize);
+    let dist2 = dist_from_u32(pos, cand2);
     if (1..=WINDOW).contains(&dist2) {
-        let length2 = lz_extend(buf, pos, cand2 as usize, 0, DEFLATE_MAX_MATCH_LEN);
+        let length2 = lz_extend(buf, pos, pos - dist2, 0, DEFLATE_MAX_MATCH_LEN);
         if length2 >= primary_min_match::<GZIP_HASH>() && length2 > length {
             return (length2, dist2);
         }
@@ -1577,9 +1594,9 @@ fn bucket2_best_of_two<const GZIP_HASH: bool>(
     }
     let mut best: Option<(u32, usize)> = None;
     for c in [cand, cand2] {
-        let dist = pos.wrapping_sub(c as usize);
+        let dist = dist_from_u32(pos, c);
         if (1..=WINDOW).contains(&dist) {
-            let length = lz_extend(buf, pos, c as usize, 0, DEFLATE_MAX_MATCH_LEN);
+            let length = lz_extend(buf, pos, pos - dist, 0, DEFLATE_MAX_MATCH_LEN);
             if length >= primary_min_match::<GZIP_HASH>() && best.is_none_or(|(bl, _)| length > bl)
             {
                 best = Some((length, dist));
@@ -1601,14 +1618,11 @@ fn bucket2_best_of_two<const GZIP_HASH: bool>(
 /// plain, build-flavor-independent helper.
 #[inline(always)]
 fn hash3_candidate(pos: usize, buf: &[u8], cand3: u32, max_dist: usize) -> Option<(u32, usize)> {
-    if cand3 == NO_POS {
-        return None;
-    }
-    let dist3 = pos.wrapping_sub(cand3 as usize);
+    let dist3 = dist_from_u32(pos, cand3);
     if !(1..=WINDOW).contains(&dist3) {
         return None;
     }
-    let length3 = lz_extend(buf, pos, cand3 as usize, 0, DEFLATE_MAX_MATCH_LEN);
+    let length3 = lz_extend(buf, pos, pos - dist3, 0, DEFLATE_MAX_MATCH_LEN);
     if length3 < SHORTEST_MATCH3 {
         return None;
     }
@@ -1783,9 +1797,7 @@ fn process_position_l1<const REACH: bool, const INTERLEAVED: bool, const GZIP_HA
         (0usize, NO_POS)
     };
 
-    // `pos - cand`; a wrapping sub keeps a sentinel/stale entry out of
-    // the window range instead of panicking on underflow.
-    let dist = pos.wrapping_sub(cand as usize);
+    let dist = dist_from_u32(pos, cand);
     let mut accepted: Option<(u32, usize)> = None;
     // Primary-probe outcome classification, DEFERRED (double-count
     // fix) until AFTER the hash3 rescue check below has had its chance to
@@ -1816,7 +1828,7 @@ fn process_position_l1<const REACH: bool, const INTERLEAVED: bool, const GZIP_HA
             primary_too_short = false; // charged below as miss
         }
     } else if (1..=WINDOW).contains(&dist) {
-        let cand_pos = cand as usize;
+        let cand_pos = pos - dist;
         // Byte-exact extend (never trusts the hash): a spurious
         // candidate simply yields length < primary_min_match -> literal.
         let length = lz_extend(buf, pos, cand_pos, 0, DEFLATE_MAX_MATCH_LEN);
@@ -1941,14 +1953,14 @@ fn process_position_l1<const REACH: bool, const INTERLEAVED: bool, const GZIP_HA
             {
                 local.head_table_reads += 1;
             }
-            let dist1 = (pos + 1).wrapping_sub(cand1 as usize);
+            let dist1 = dist_from_u32(pos + 1, cand1);
             // SAFETY/cost: `lz_extend` (the only new work vs the plain
             // accept path) only runs when `dist1` is a genuine in-window
             // candidate — same gate as before this refinement, so the
             // COST-GATE below adds no new probes over the un-gated peek.
             let next = if (1..=WINDOW).contains(&dist1) {
                 Some((
-                    lz_extend(buf, pos + 1, cand1 as usize, 0, DEFLATE_MAX_MATCH_LEN),
+                    lz_extend(buf, pos + 1, (pos + 1) - dist1, 0, DEFLATE_MAX_MATCH_LEN),
                     dist1,
                 ))
             } else {
@@ -2205,12 +2217,10 @@ fn process_position_l1_lean<const INTERLEAVED: bool, const GZIP_HASH: bool>(
         unsafe { *head.get_unchecked_mut(h) = pos as u32 };
     }
 
-    // `pos - cand`; a wrapping sub keeps a sentinel/stale entry out of
-    // the window range instead of panicking on underflow.
-    let dist = pos.wrapping_sub(cand as usize);
+    let dist = dist_from_u32(pos, cand);
     let mut accepted: Option<(u32, usize)> = None;
     if (1..=WINDOW).contains(&dist) {
-        let cand_pos = cand as usize;
+        let cand_pos = pos - dist;
         // Byte-exact extend (never trusts the hash): a spurious
         // candidate simply yields length < primary_min_match -> literal.
         let length = lz_extend(buf, pos, cand_pos, 0, DEFLATE_MAX_MATCH_LEN);
@@ -2272,10 +2282,10 @@ fn process_position_l1_lean<const INTERLEAVED: bool, const GZIP_HASH: bool>(
             {
                 local.head_table_reads += 1;
             }
-            let dist1 = (pos + 1).wrapping_sub(cand1 as usize);
+            let dist1 = dist_from_u32(pos + 1, cand1);
             let next = if (1..=WINDOW).contains(&dist1) {
                 Some((
-                    lz_extend(buf, pos + 1, cand1 as usize, 0, DEFLATE_MAX_MATCH_LEN),
+                    lz_extend(buf, pos + 1, (pos + 1) - dist1, 0, DEFLATE_MAX_MATCH_LEN),
                     dist1,
                 ))
             } else {
@@ -2328,7 +2338,7 @@ fn process_position_l1_lean<const INTERLEAVED: bool, const GZIP_HASH: bool>(
         while nh < insert_end {
             // SAFETY: nh < match_end = pos+length <= in_end, and
             // buf's pad covers the 4-byte load past in_end.
-            let s = unsafe { load_u32(base, nh) };
+            let s = unsafe { load_primary_hash::<GZIP_HASH>(base, nh) };
             if INTERLEAVED {
                 // Interior SHIFT-insert — same protocol as
                 // [`process_position_l1`]'s interior loop (see the comment
@@ -2428,11 +2438,9 @@ fn fastloop_l0(
             local.probe_attempts += 1;
         }
 
-        // `pos - cand`; a wrapping sub keeps a sentinel/stale entry out of
-        // the window range instead of panicking on underflow.
-        let dist = pos.wrapping_sub(cand as usize);
+        let dist = dist_from_u32(pos, cand);
         if (1..=WINDOW).contains(&dist) {
-            let cand_pos = cand as usize;
+            let cand_pos = pos - dist;
             // Byte-exact extend (never trusts the hash): a spurious
             // candidate simply yields length < SHORTEST_MATCH -> literal.
             let length = lz_extend(buf, pos, cand_pos, 0, DEFLATE_MAX_MATCH_LEN);
@@ -3039,11 +3047,9 @@ fn parse_tail<const INTERLEAVED: bool, const GZIP_HASH: bool>(
                 local.probe_attempts += 1;
             }
 
-            // `pos - cand`; a wrapping sub keeps a sentinel/stale entry out of
-            // the window range instead of panicking on underflow.
-            let dist = pos.wrapping_sub(cand as usize);
+            let dist = dist_from_u32(pos, cand);
             if (1..=WINDOW).contains(&dist) {
-                let cand_pos = cand as usize;
+                let cand_pos = pos - dist;
                 // Byte-exact extend (never trusts the hash): a spurious
                 // candidate simply yields length < SHORTEST_MATCH -> literal.
                 let length = lz_extend(buf, pos, cand_pos, 0, max_len);

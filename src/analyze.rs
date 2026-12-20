@@ -140,29 +140,27 @@ fn analyze(raw: &[u8]) -> Analysis {
         table[h] = i as u32;
 
         if prev != u32::MAX {
-            let p = prev as usize;
-            let dist = i - p;
-            if (3..WINDOW).contains(&dist)
-                && raw[p] == raw[i]
-                && raw[p + 1] == raw[i + 1]
-                && raw[p + 2] == raw[i + 2]
-            {
-                let mut len = 3usize;
-                let cap = MAX_MATCH.min(raw.len() - i).min(raw.len() - p);
-                while len < cap && raw[p + len] == raw[i + len] {
-                    len += 1;
+            let dist = (i as u32).wrapping_sub(prev) as usize;
+            if (1..=WINDOW).contains(&dist) && dist <= i {
+                let p = i - dist;
+                if raw[p] == raw[i] && raw[p + 1] == raw[i + 1] && raw[p + 2] == raw[i + 2] {
+                    let mut len = 3usize;
+                    let cap = MAX_MATCH.min(raw.len() - i).min(raw.len() - p);
+                    while len < cap && raw[p + len] == raw[i + len] {
+                        len += 1;
+                    }
+                    for slot in in_match.iter_mut().skip(i).take(len) {
+                        *slot = 1;
+                    }
+                    len_buckets[len_bucket(len)] += 1;
+                    dist_buckets[dist_bucket(dist)] += 1;
+                    total_match_bytes += len as u64;
+                    total_match_distance += dist as u64;
+                    n_matches += 1;
+                    peak = peak.max(len);
+                    i += len;
+                    continue;
                 }
-                for slot in in_match.iter_mut().skip(i).take(len) {
-                    *slot = 1;
-                }
-                len_buckets[len_bucket(len)] += 1;
-                dist_buckets[dist_bucket(dist)] += 1;
-                total_match_bytes += len as u64;
-                total_match_distance += dist as u64;
-                n_matches += 1;
-                peak = peak.max(len);
-                i += len;
-                continue;
             }
         }
         i += 1;
@@ -422,9 +420,9 @@ fn render_canvas(out: &mut impl Write, raw: &[u8], a: &Analysis, cols: usize, ro
             let end = (start + bytes_per_cell).min(raw.len());
             let chunk = &raw[start..end];
 
-            let mean: u32 =
-                chunk.iter().map(|&b| b as u32).sum::<u32>() / chunk.len().max(1) as u32;
-            let covered: u32 = a.in_match[start..end].iter().map(|&b| b as u32).sum();
+            let mean: u64 =
+                chunk.iter().map(|&b| b as u64).sum::<u64>() / chunk.len().max(1) as u64;
+            let covered: u64 = a.in_match[start..end].iter().map(|&b| b as u64).sum();
             let density = covered as f64 / chunk.len() as f64;
 
             let ansi = byte_to_xterm(mean as u8);

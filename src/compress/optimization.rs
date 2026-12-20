@@ -75,16 +75,46 @@ pub fn analyze_content_type(sample: &[u8]) -> ContentType {
     let mut text_chars = 0;
     let mut control_chars = 0;
 
-    for &byte in sample {
+    // Count ASCII printable/whitespace and valid multi-byte UTF-8 sequences as
+    // text, rather than treating arbitrary raw 0x80..=0xF7 bytes as text (which
+    // gave uniform random bytes an ~85% text ratio and made ContentType::Random
+    // unreachable).
+    let mut i = 0;
+    while i < sample.len() {
+        let byte = sample[i];
         match byte {
-            // ASCII printable + common whitespace
-            0x20..=0x7E | 0x09 | 0x0A | 0x0D => text_chars += 1,
-            // Control characters that might be in text files
-            0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F => control_chars += 1,
-            // High bytes - could be UTF-8 or binary
-            0x80..=0xFF if is_likely_utf8_byte(byte) => text_chars += 1,
-            0x80..=0xFF => {}
-            _ => {} // Binary - doesn't affect classification
+            0x20..=0x7E | 0x09 | 0x0A | 0x0D => {
+                text_chars += 1;
+                i += 1;
+            }
+            0x00..=0x08 | 0x0B | 0x0C | 0x0E..=0x1F => {
+                control_chars += 1;
+                i += 1;
+            }
+            0xC2..=0xDF if i + 1 < sample.len() && (sample[i + 1] & 0xC0) == 0x80 => {
+                text_chars += 2;
+                i += 2;
+            }
+            0xE0..=0xEF
+                if i + 2 < sample.len()
+                    && (sample[i + 1] & 0xC0) == 0x80
+                    && (sample[i + 2] & 0xC0) == 0x80 =>
+            {
+                text_chars += 3;
+                i += 3;
+            }
+            0xF0..=0xF4
+                if i + 3 < sample.len()
+                    && (sample[i + 1] & 0xC0) == 0x80
+                    && (sample[i + 2] & 0xC0) == 0x80
+                    && (sample[i + 3] & 0xC0) == 0x80 =>
+            {
+                text_chars += 4;
+                i += 4;
+            }
+            _ => {
+                i += 1;
+            }
         }
     }
 
@@ -95,16 +125,11 @@ pub fn analyze_content_type(sample: &[u8]) -> ContentType {
     // Classify based on character distribution
     if text_ratio > 0.8 && control_ratio < 0.1 {
         ContentType::Text
-    } else if text_ratio < 0.3 && is_random_like(sample) {
+    } else if text_ratio < 0.5 && is_random_like(sample) {
         ContentType::Random
     } else {
         ContentType::Binary
     }
-}
-
-fn is_likely_utf8_byte(byte: u8) -> bool {
-    // Simple heuristic for UTF-8 continuation bytes and common patterns
-    matches!(byte, 0x80..=0xF7)
 }
 
 fn is_random_like(sample: &[u8]) -> bool {
@@ -152,8 +177,8 @@ fn is_random_like(sample: &[u8]) -> bool {
 
 /// Optimize thread count based on workload characteristics
 fn optimal_thread_count(requested: usize, file_size: u64, compression_level: u8) -> usize {
-    // Base thread count - respect what user requested, capped at CPU count
-    let max_threads = requested.min(num_cpus::get());
+    // Base thread count - respect what user requested, capped at CPU count, min 1.
+    let max_threads = requested.min(num_cpus::get()).max(1);
 
     // Key insight from pigz: thread overhead only matters for very small files
     // For 1MB+, parallel compression is always beneficial

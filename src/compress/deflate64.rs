@@ -176,29 +176,28 @@ impl MatchFinder {
         let h = hash3(data[pos], data[pos + 1], data[pos + 2]) & HASH_MASK;
         self.hash = h;
         let slot = pos & (WINDOW - 1);
-        self.prev[slot] = self.head[h as usize];
+        let old_head = self.head[h as usize];
+        // Save the old link at `slot` before overwriting it in case `old_head`
+        // is at exact distance `WINDOW` (same ring slot) to avoid a self-cycle.
+        let displaced_prev = self.prev[slot];
+        self.prev[slot] = old_head;
         self.head[h as usize] = pos as u32;
 
         let max_len = (n - pos).min(65538) as u32;
         let mut best_len = 0u32;
         let mut best_dist = 0u32;
-        let mut cur = self.prev[slot];
+        let mut cur = old_head;
         let mut steps = 0;
 
         while cur != u32::MAX && steps < CHAIN_DEPTH {
-            let cur_pos = cur as usize;
-            // Distance must fit in 65536.
-            let dist = pos - cur_pos;
-            if dist > WINDOW {
+            // Distance computed modulo 2^32 so matchfinding continues working past 4 GiB.
+            let dist = (pos as u32).wrapping_sub(cur) as usize;
+            if dist == 0 || dist > WINDOW || dist > pos {
                 break;
             }
+            let cur_pos = pos - dist;
             // Quick check: first bytes must match.
             if data[cur_pos] == data[pos] {
-                // `lz_extend`'s contract (`str_pos + max_len <= data.len()` and
-                // `match_pos + max_len <= data.len()`) holds here: `cur_pos <
-                // pos` and `max_len <= n - pos`, so `cur_pos + max_len < pos +
-                // max_len <= n == data.len()` (and likewise for `pos`). Byte 0
-                // is already confirmed equal above, hence `start_len = 1`.
                 let ml = lz_extend(data, pos, cur_pos, 1, max_len);
                 if ml >= 3 && ml > best_len {
                     best_len = ml;
@@ -208,7 +207,15 @@ impl MatchFinder {
                     }
                 }
             }
-            cur = self.prev[cur_pos & (WINDOW - 1)];
+            let next = if (cur_pos & (WINDOW - 1)) == slot {
+                displaced_prev
+            } else {
+                self.prev[cur_pos & (WINDOW - 1)]
+            };
+            if next == cur {
+                break;
+            }
+            cur = next;
             steps += 1;
         }
 

@@ -42,7 +42,20 @@ enum ParserState {
 ///
 /// This is the level 0 "compressor". It always outputs uncompressed blocks. Returns
 /// the number of bytes written, or 0 if the output buffer is too small.
-pub(crate) fn deflate_compress_none(r#in: &[u8], in_nbytes: usize, out: &mut [u8]) -> usize {
+pub(crate) fn deflate_compress_none(
+    r#in: &[u8],
+    in_nbytes: usize,
+    out: &mut [core::mem::MaybeUninit<u8>],
+) -> usize {
+    #[inline(always)]
+    fn write_bytes(dst: &mut [core::mem::MaybeUninit<u8>], src: &[u8]) {
+        debug_assert_eq!(dst.len(), src.len());
+        // SAFETY: `dst` and `src` are disjoint valid slices of equal length.
+        unsafe {
+            core::ptr::copy_nonoverlapping(src.as_ptr(), dst.as_mut_ptr() as *mut u8, src.len());
+        }
+    }
+
     let mut in_next: usize = 0;
     let in_end: usize = in_nbytes;
     let mut out_next: usize = 0;
@@ -56,9 +69,9 @@ pub(crate) fn deflate_compress_none(r#in: &[u8], in_nbytes: usize, out: &mut [u8
             return 0;
         }
         // BFINAL and BTYPE
-        out[0] = 1 | ((DEFLATE_BLOCKTYPE_UNCOMPRESSED as u8) << 1);
+        out[0].write(1 | ((DEFLATE_BLOCKTYPE_UNCOMPRESSED as u8) << 1));
         // LEN and NLEN
-        out[1..5].copy_from_slice(&0xFFFF_0000u32.to_le_bytes());
+        write_bytes(&mut out[1..5], &0xFFFF_0000u32.to_le_bytes());
         return 5;
     }
 
@@ -75,15 +88,24 @@ pub(crate) fn deflate_compress_none(r#in: &[u8], in_nbytes: usize, out: &mut [u8
         }
         // Output BFINAL and BTYPE. The stream is already byte-aligned here, so this
         // step always requires outputting exactly 1 byte.
-        out[out_next] = bfinal | ((DEFLATE_BLOCKTYPE_UNCOMPRESSED as u8) << 1);
+        out[out_next].write(bfinal | ((DEFLATE_BLOCKTYPE_UNCOMPRESSED as u8) << 1));
         out_next += 1;
 
         // Output LEN and NLEN, then the data itself.
-        out[out_next..out_next + 2].copy_from_slice(&(len as u16).to_le_bytes());
+        write_bytes(
+            &mut out[out_next..out_next + 2],
+            &(len as u16).to_le_bytes(),
+        );
         out_next += 2;
-        out[out_next..out_next + 2].copy_from_slice(&(!(len as u16)).to_le_bytes());
+        write_bytes(
+            &mut out[out_next..out_next + 2],
+            &(!(len as u16)).to_le_bytes(),
+        );
         out_next += 2;
-        out[out_next..out_next + len].copy_from_slice(&r#in[in_next..in_next + len]);
+        write_bytes(
+            &mut out[out_next..out_next + len],
+            &r#in[in_next..in_next + len],
+        );
         out_next += len;
         in_next += len;
 
@@ -269,6 +291,25 @@ impl LdxCompressor {
     ///
     /// Returns the compressed size in bytes, or 0 if the output buffer is too small.
     pub(crate) fn compress(&mut self, r#in: &[u8], in_nbytes: usize, out: &mut [u8]) -> usize {
+        // SAFETY: `&mut [u8]` has identical layout to `&mut [MaybeUninit<u8>]`,
+        // and `compress_uninit` only writes initialized bytes.
+        let out_uninit = unsafe {
+            core::slice::from_raw_parts_mut(
+                out.as_mut_ptr() as *mut core::mem::MaybeUninit<u8>,
+                out.len(),
+            )
+        };
+        self.compress_uninit(r#in, in_nbytes, out_uninit)
+    }
+
+    /// Sound zero-init-free variant writing directly into uninitialized memory
+    /// (such as `Vec::spare_capacity_mut()`).
+    pub(crate) fn compress_uninit(
+        &mut self,
+        r#in: &[u8],
+        in_nbytes: usize,
+        out: &mut [core::mem::MaybeUninit<u8>],
+    ) -> usize {
         // Every production caller passes `input.len()`.  Keep that boundary
         // contract checked: the matchfinders use unchecked input loads after this
         // entry point has selected the logical input extent.
@@ -281,7 +322,7 @@ impl LdxCompressor {
         }
 
         // Initialize the output bitstream structure.
-        let mut os = DeflateOutputBitstream::new(out);
+        let mut os = DeflateOutputBitstream::new_uninit(out);
 
         // Call the actual compression function. C: `(*c->impl)(c, in, in_nbytes, &os);`
         let max_search_depth = self.max_search_depth;
@@ -509,7 +550,7 @@ impl LdxCompressor {
         let mut n = os.next;
         if os.bitcount != 0 {
             debug_assert!(n < os.buf.len());
-            os.buf[n] = os.bitbuf as u8;
+            os.buf[n].write(os.bitbuf as u8);
             n += 1;
         }
 
