@@ -95,13 +95,11 @@ pub fn set_output_file(path: Option<String>) {
     }
 }
 
+#[cfg(not(feature = "danger"))]
 fn install_signal_handlers() {
     unsafe {
         // SIGINT (Ctrl-C), SIGTERM, SIGHUP: clean up and exit
-        #[cfg(not(feature = "danger"))]
         let handler = signal_handler as *const () as libc::sighandler_t;
-        #[cfg(feature = "danger")]
-        let handler = libc::SIG_DFL;
         for &sig in &[libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
             libc::signal(sig, handler);
         }
@@ -110,6 +108,27 @@ fn install_signal_handlers() {
     }
 }
 
+#[cfg(feature = "danger")]
+fn install_signal_handlers() {
+    use std::signal::{Signal, Signals};
+    let signals = match Signals::new(&[Signal::Interrupt, Signal::Terminate, Signal::Hangup]) {
+        Ok(signals) => signals,
+        Err(_) => return,
+    };
+    std::thread::spawn(move || {
+        if let Ok(signal) = signals.wait() {
+            INTERRUPTED.store(true, Ordering::SeqCst);
+            if let Ok(guard) = OUTPUT_FILE.lock() {
+                if let Some(ref path) = *guard {
+                    let _ = std::fs::remove_file(path);
+                }
+            }
+            std::process::exit(128 + signal.number() as i32);
+        }
+    });
+}
+
+#[cfg(not(feature = "danger"))]
 extern "C" fn signal_handler(sig: libc::c_int) {
     // Mark as interrupted (atomic, signal-safe)
     INTERRUPTED.store(true, Ordering::SeqCst);
