@@ -25,6 +25,10 @@ pub fn get_core_ids() -> Option<Vec<CoreId>> {
 }
 
 pub fn set_for_current(core_id: CoreId) -> bool {
-    let _ = core_id;
-    false
+    let mut mask = [0u8; MASK_BYTES as usize];
+    match mask.get_mut(core_id.id / 8) {
+        Some(byte) => *byte = 1 << (core_id.id % 8),
+        None => return false,
+    }
+    linux::sched_setaffinity(0, MASK_BYTES, Some(&mask)) == 0
 }

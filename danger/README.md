@@ -58,7 +58,7 @@ danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
   `danger/diff/expected/CRATE.diff`.
   - The fixtures cover edge cases: empty, page-sized and odd files, pipes, directories, links,
     unreadable directories, times before 1970, every `strerror` code, and aligned allocations.
-  - Only `core_affinity` has an expected difference, because Danger can't pin a thread yet.
+  - No crate has an expected difference.
 - **`m1-gate.sh`** is the byte gate for `gzippy -d`, at `-p1` or at `-p$THREADS`. It makes its cases once from
   `test_data`, `corpus/silesia_blocks` and `benchmark_data/silesia.tar.xz`:
   - each file compressed by gzip at `-1`, `-6` and `-9`, and by gzippy at `-6 -p4` and `-1 -p1`;
@@ -73,15 +73,16 @@ danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
 
 ## What Danger can't express yet
 
-Each gap is a missing system call or type in Danger's library. The `danger` feature and the
-replacements work around it.
+Each gap is something Danger's library or its compiler's theorem lacks. The `danger` feature
+and the replacements work around it.
 
-- **`mmap` and `madvise`:** `memmap2` reads the file into memory instead of mapping it.
-  `libc::madvise` does nothing, since `MADV_DONTNEED` on that copy would zero it.
-- **`sched_setaffinity`:** `core_affinity::set_for_current` can't pin. The decode pool is built
-  without a pinning map, so nothing calls it.
-- **`rt_sigaction` with a restorer, `kill`:** no signal handler is installed, so an interrupted run
-  leaves its partial output file behind.
+- **A file's mapping:** `memmap2` reads the file into memory instead of mapping it.
+  `libc::madvise` does nothing, since `MADV_DONTNEED` on that copy would zero it. MIR makes only
+  anonymous pages, so a read of a mapped file would be undefined there.
+- **Ending by a signal:** no signal handler is installed, so an interrupted run leaves its partial
+  output file behind. `std::signal::Signals` and a waiting thread could remove it, but `raise`
+  still exits with status 128 plus the signal number: the backend's theorem has no run that ends
+  by the program's own signal.
 - **`writev`, `vmsplice`:** both run as a series of `write` calls.
 - **Unsized types:** `Allocator::allocate` returns `NonNull<u8>` rather than `NonNull<[u8]>`;
   `rpmalloc_alloc.rs` has both forms. `dyn` casts and `Error::source` are left out.
