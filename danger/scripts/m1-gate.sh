@@ -1,14 +1,17 @@
 #!/bin/bash
 set -uo pipefail
-REF=${REF:-$HOME/gzippy/ref/target/release/gzippy}
-OURS=${OURS:-$HOME/gzippy/m1/gzippy}
-SRC=${SRC:-$HOME/gzippy/miri/src}
-W=${WORK:-$HOME/gzippy/m1/gate}
+root=$(readlink -f "$(dirname "$0")/../..")
+REF=${REF:-$root/target/release/gzippy}
+: "${OURS:?OURS must name the Danger build of gzippy}"
+SRC=${SRC:-$root}
+W=${WORK:-$root/target/danger/m1-gate}
 C=$W/cases
 mkdir -p "$C" "$W/run"
 
 if [ ! -f "$C/.made" ]; then
-  raws=("$SRC"/test_data/*.txt "$SRC"/corpus/silesia_blocks/*.bin "$HOME/gzippy/data/silesia.tar")
+  silesia=$W/silesia.tar
+  [ -f "$silesia" ] || xz -dc < "$SRC/benchmark_data/silesia.tar.xz" > "$silesia"
+  raws=("$SRC"/test_data/*.txt "$SRC"/corpus/silesia_blocks/*.bin "$silesia")
   : > "$C/empty.raw"
   for raw in "${raws[@]}" "$C/empty.raw"; do
     name=$(basename "$raw")

@@ -1,11 +1,14 @@
 #!/bin/bash
 set -uo pipefail
-repo=$(readlink -f "$(dirname "$0")/..")
-W=${WORK:-$HOME/gzippy/diff}
-R=${RATTLE:-$HOME/gzippy/bin/rattle}
-S=${RATTLE_SOURCES:-$HOME/fastloop/src/rattle}
-DEPS=${DEPS:-$HOME/gzippy/runs/p11/src}
-CORPUS=${CORPUS:-$HOME/gzippy/miri/src}
+here=$(readlink -f "$(dirname "$0")")
+repo=$(dirname "$here")
+root=$(dirname "$repo")
+W=${WORK:-$root/target/danger/diff}
+: "${RATTLE:?RATTLE must name the Rattle compiler}"
+: "${RATTLE_SOURCES:?RATTLE_SOURCES must name the Rattle checkout the compiler was built from}"
+R=$RATTLE
+S=$RATTLE_SOURCES
+CORPUS=${CORPUS:-$root}
 crates=${*:-memchr memmap2 num_cpus core_affinity filetime walkdir libc allocator_api2 rpmalloc_sys}
 
 lib=core,os,access,heap,global,alloc,std
@@ -18,7 +21,7 @@ library=(
   "alloc=$S/library/alloc/src/lib.rt,core,global"
   "std=$S/library/std/src/lib.rt,core,access,alloc,global,heap,os"
 )
-source_of() { ls -d "$DEPS"/$1-*/$1-* | head -1; }
+source_of() { "$here/locked-source.sh" "$1"; }
 
 mkdir -p "$W/real" "$W/ours" "$W/out"
 L=$W/real
