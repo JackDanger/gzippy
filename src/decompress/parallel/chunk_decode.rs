@@ -779,9 +779,16 @@ fn try_continue_next_member(
             MULTI_MEMBER_CONTINUATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             Ok(MemberContinuation::Continued)
         }
-        Err(_) => {
-            // Trailing bytes after a fully-verified footer are not a parseable
-            // gzip header ⇒ clean-stop at this member boundary (§3.2).
+        Err(e) => {
+            let tail = &input[header_byte..];
+            if tail.len() >= 2 && tail[0] == 0x1f && tail[1] == 0x8b {
+                return Err(ChunkDecodeError::BootstrapFailed(std::io::Error::new(
+                    std::io::ErrorKind::InvalidData,
+                    format!("invalid next gzip member header: {e:?}"),
+                )));
+            }
+            // Trailing bytes after a fully-verified footer are not a gzip
+            // header ⇒ clean-stop at this member boundary (§3.2).
             Ok(MemberContinuation::EndOfData {
                 end_bit: after_footer_bit,
             })
@@ -1307,11 +1314,20 @@ fn finish_decode_chunk_contig_native<const MULTI_MEMBER: bool>(
                                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                             continue;
                         }
-                        Err(_) => {
+                        Err(e) => {
+                            let tail = &input[header_byte..];
+                            if tail.len() >= 2 && tail[0] == 0x1f && tail[1] == 0x8b {
+                                return Err(ChunkDecodeError::BootstrapFailed(
+                                    std::io::Error::new(
+                                        std::io::ErrorKind::InvalidData,
+                                        format!("invalid next gzip member header: {e:?}"),
+                                    ),
+                                ));
+                            }
                             // Trailing bytes after a fully-verified footer are not
-                            // a parseable gzip header ⇒ clean-stop at this member
-                            // boundary (§3.2 LABELED DEVIATION from vendor's
-                            // chunk-level throw: gzippy + gzip(1) tolerate trailing
+                            // a gzip header ⇒ clean-stop at this member boundary
+                            // (§3.2 LABELED DEVIATION from vendor's chunk-level
+                            // throw: gzippy + gzip(1) tolerate non-gzip trailing
                             // garbage; the members decoded so far are `Ok`).
                             chunk.finalize_with_deflate(after_footer_bit, Some(input));
                             return Ok(());

@@ -58,6 +58,12 @@ pub fn read_header(data: &[u8]) -> io::Result<(Header, usize)> {
         ));
     }
     let flags = data[3];
+    if (flags & 0xE0) != 0 {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "reserved gzip header flags set",
+        ));
+    }
     let modification_time = u32::from_le_bytes([data[4], data[5], data[6], data[7]]);
     let extra_flags = data[8];
     let operating_system = data[9];
@@ -121,7 +127,15 @@ pub fn read_header(data: &[u8]) -> io::Result<(Header, usize)> {
                 "incomplete FHCRC",
             ));
         }
-        header.crc16 = Some(u16::from_le_bytes([data[offset], data[offset + 1]]));
+        let stored_crc16 = u16::from_le_bytes([data[offset], data[offset + 1]]);
+        let expected_crc16 = (crc32fast::hash(&data[..offset]) & 0xFFFF) as u16;
+        if stored_crc16 != expected_crc16 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "gzip header CRC16 mismatch",
+            ));
+        }
+        header.crc16 = Some(stored_crc16);
         offset += 2;
     }
 
@@ -224,21 +238,27 @@ mod tests {
 
     #[test]
     fn parses_header_with_extra_and_fname_and_fcomment_and_fhcrc() {
-        let data = build_gzip(
+        let mut data = build_gzip(
             (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4),
-            &[
-                (b'X', b"extradata"),
-                (b'N', b"name"),
-                (b'C', b"comment"),
-                (b'H', &[0xAB, 0xCD]),
-            ],
+            &[(b'X', b"extradata"), (b'N', b"name"), (b'C', b"comment")],
         );
+        let expected_crc16 = (crc32fast::hash(&data) & 0xFFFF) as u16;
+        data.extend_from_slice(&expected_crc16.to_le_bytes());
         let (h, off) = read_header(&data).unwrap();
         assert_eq!(h.extra.as_deref(), Some(&b"extradata"[..]));
         assert_eq!(h.file_name.as_deref(), Some("name"));
         assert_eq!(h.comment.as_deref(), Some("comment"));
-        assert_eq!(h.crc16, Some(0xCDAB));
+        assert_eq!(h.crc16, Some(expected_crc16));
         assert_eq!(off, data.len());
+
+        // Corrupt FHCRC must be rejected.
+        let mut bad_crc = data.clone();
+        *bad_crc.last_mut().unwrap() ^= 0xFF;
+        assert!(read_header(&bad_crc).is_err());
+
+        // Reserved FLG bits (0xE0) must be rejected.
+        let bad_flags = build_gzip(0x20, &[]);
+        assert!(read_header(&bad_flags).is_err());
     }
 
     #[test]

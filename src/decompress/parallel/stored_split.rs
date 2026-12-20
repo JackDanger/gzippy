@@ -294,7 +294,7 @@ pub fn decompress_stored_parallel<W: Write>(
                 return Err(StoredSplitError::NotStoredDominated);
             }
             let total: usize = runs.iter().map(|r| r.len).sum();
-            if total != expected_size {
+            if (total as u32) != (expected_size as u32) {
                 return Err(StoredSplitError::SizeMismatch {
                     expected: expected_size,
                     actual: total,
@@ -346,6 +346,9 @@ pub fn decompress_stored_parallel<W: Write>(
             // Threshold: prefix_out < expected_size * (1/2).
             // storedheavy: prefix_out ~8.2 MB, expected_size ~100 MB → 8.2% < 50%
             // → DEMOTE. A pure-stored or >50% stored stream stays on this path.
+            if deflate.len() > u32::MAX as usize {
+                return Err(StoredSplitError::NotStoredDominated);
+            }
             if prefix_out > 0
                 && prefix_out * DEMOTE_THRESHOLD_DEN < expected_size * DEMOTE_THRESHOLD_NUM
             {
@@ -622,14 +625,21 @@ fn decode_tail_into(
     let mut out_pos = 0usize;
     let mut scratch = DecoderScratch::new();
     loop {
+        let prev_bit = bits.bit_position();
         let result = decode_block(&mut bits, tail_buf, &mut out_pos, pred, &mut scratch)
             .map_err(|_| StoredSplitError::Corrupt("huffman tail decode failed"))?;
         if result.is_final_block {
             break;
         }
-        if out_pos >= tail_buf.len() {
+        if out_pos > tail_buf.len() || bits.bit_position() == prev_bit {
             return Err(StoredSplitError::Corrupt("huffman tail overran output"));
         }
+    }
+    let consumed_bytes = bits.bit_position().div_ceil(8);
+    if consumed_bytes != tail.len() {
+        return Err(StoredSplitError::Corrupt(
+            "trailing bytes after huffman tail",
+        ));
     }
     let crc = crc32(&tail_buf[..out_pos]);
     Ok((out_pos, crc))
@@ -652,15 +662,22 @@ fn decode_tail_blocks(
     let mut out_pos = start;
     let mut scratch = DecoderScratch::new();
     loop {
+        let prev_bit = bits.bit_position();
         let result = decode_block(&mut bits, output, &mut out_pos, &[], &mut scratch)
             .map_err(|_| StoredSplitError::Corrupt("huffman tail decode failed"))?;
         if result.is_final_block {
             break;
         }
-        if out_pos >= output.len() {
-            // No room left but not final — size disagreement; surface it.
+        if out_pos > output.len() || bits.bit_position() == prev_bit {
+            // No room left or no progress made — size disagreement; surface it.
             return Err(StoredSplitError::Corrupt("huffman tail overran output"));
         }
+    }
+    let consumed_bytes = bits.bit_position().div_ceil(8);
+    if consumed_bytes != tail.len() {
+        return Err(StoredSplitError::Corrupt(
+            "trailing bytes after huffman tail",
+        ));
     }
     if out_pos != output.len() {
         return Err(StoredSplitError::SizeMismatch {

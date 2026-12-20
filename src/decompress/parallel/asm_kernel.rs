@@ -299,17 +299,24 @@ mod imp {
     #[cfg(test)]
     pub static TEST_RUN_CONTIG_CALLS: AtomicU64 = AtomicU64::new(0);
 
-    /// Runtime dispatch: ON when compiled in and the CPU has BMI2
-    /// (`shrx`/`shlx`/`bzhi`); the shipped default, cached once.
+    /// Runtime dispatch: ON when compiled in and the CPU has BMI2 + AVX
+    /// (`shrx`/`shlx`/`bzhi` + VEX-encoded vector/move ops); the shipped
+    /// default, cached once.
     pub fn enabled() -> bool {
         #[cfg(test)]
         match TEST_FORCE.load(Ordering::Relaxed) {
             1 => return false,
-            2 => return std::arch::is_x86_feature_detected!("bmi2"),
+            2 => {
+                return std::arch::is_x86_feature_detected!("bmi2")
+                    && std::arch::is_x86_feature_detected!("avx")
+            }
             _ => {}
         }
         static ON: OnceLock<bool> = OnceLock::new();
-        *ON.get_or_init(|| std::arch::is_x86_feature_detected!("bmi2"))
+        *ON.get_or_init(|| {
+            std::arch::is_x86_feature_detected!("bmi2")
+                && std::arch::is_x86_feature_detected!("avx")
+        })
     }
 
     /// The kernel region.

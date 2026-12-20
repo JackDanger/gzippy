@@ -372,7 +372,6 @@ impl ThreadPool {
             let _ = tx.send(task());
         });
 
-        let should_spawn;
         {
             let mut shared = self.shared.lock().expect("ThreadPool mutex poisoned");
             shared
@@ -388,21 +387,18 @@ impl ThreadPool {
             self.pending_tasks.fetch_add(1, Ordering::Relaxed);
 
             // (m_threads.size() < m_threadCount) && (m_idleThreadCount == 0)
-            // (ThreadPool.hpp:157). Vendor reads `m_threads.size()`
-            // under `m_mutex`; we do the same here via a short scoped
-            // lock on the threads vec.
-            let current_threads = self.threads.lock().unwrap().len();
-            should_spawn = current_threads < self.thread_count
-                && self.idle_thread_count.load(Ordering::Acquire) == 0;
+            // (ThreadPool.hpp:157). Spawn while holding `shared` (and `threads`
+            // inside `spawn_thread`) so concurrent `submit()` calls cannot
+            // overspawn past `thread_count` or race with `stop()`.
+            if shared.running && self.idle_thread_count.load(Ordering::Acquire) == 0 {
+                self.spawn_thread_if_below_capacity();
+            }
 
             // m_pingWorkers.notify_one() (ThreadPool.hpp:161). The C++
             // call sits *inside* the locked region, holding the mutex
             // across the notify; we match that to preserve the ordering
             // guarantee on the wait predicate.
             self.ping_workers.notify_one();
-        }
-        if should_spawn {
-            self.spawn_thread();
         }
 
         future
@@ -441,8 +437,11 @@ impl ThreadPool {
     ///
     /// Precondition: caller holds `self.shared` lock (mirrors the
     /// rapidgzip private-method invariant at ThreadPool.hpp:186-187).
-    fn spawn_thread(&self) {
+    fn spawn_thread_if_below_capacity(&self) {
         let mut threads = self.threads.lock().unwrap();
+        if threads.len() >= self.thread_count {
+            return;
+        }
         let index = threads.len();
         let shared = Arc::clone(&self.shared);
         let cv = Arc::clone(&self.ping_workers);
@@ -573,8 +572,9 @@ fn worker_main(
             // the fetch_add in `submit`). Only on Some, so the counter
             // can never underflow.
             pending.fetch_sub(1, Ordering::Relaxed);
-            // task() (ThreadPool.hpp:219).
-            t();
+            // task() (ThreadPool.hpp:219) — isolate task panics so workers stay
+            // alive and the caller's Future observes a closed channel.
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(t));
             // EVENT-DRIVEN CONSUMER WAKEUP (see `ThreadPool::task_completed`).
             // The task body has returned, so its result is already in its
             // oneshot channel (`submit`'s `tx.send(task())` ran inside `t()`);

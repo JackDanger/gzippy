@@ -453,9 +453,10 @@ impl SegmentedU16 {
                 continue;
             }
             let dst = seg.as_mut_ptr() as *mut u8;
-            let src = seg.as_ptr();
+            let src = dst as *const u16;
             for i in 0..n {
                 // SAFETY: read u16 at i, write u8 at i; `i < 2i` so no clobber.
+                // Both `src` and `dst` derive from the single `as_mut_ptr()`.
                 let v = unsafe { *src.add(i) };
                 unsafe {
                     dst.add(i).write(v as u8);
@@ -504,9 +505,10 @@ impl SegmentedU16 {
                 continue;
             }
             let base = seg.as_mut_ptr() as *mut u8;
-            let src = seg.as_ptr();
+            let src = base as *const u16;
             for i in 0..n {
                 // SAFETY: read element i in [0,n); write byte i (< n <= 2n).
+                // Both `src` and `base` derive from the single `as_mut_ptr()`.
                 let v = unsafe { *src.add(i) };
                 unsafe {
                     base.add(i).write(lut[v as usize]);
@@ -555,9 +557,10 @@ impl SegmentedU16 {
                     continue;
                 }
                 let base = seg.as_mut_ptr() as *mut u8;
-                let src = seg.as_ptr();
+                let src = base as *const u16;
                 for i in 0..n {
                     // SAFETY: read element i in [0,n); write byte i (< n <= 2n).
+                    // Both `src` and `base` derive from the single `as_mut_ptr()`.
                     let v = unsafe { *src.add(i) };
                     unsafe {
                         base.add(i).write(lut[v as usize]);
@@ -685,9 +688,10 @@ impl SegmentedU16 {
             // `u16_segments` so it is freed with the correct u16
             // Layout — we never reinterpret-and-free.
             let base = seg.as_mut_ptr() as *mut u8;
-            let src = seg.as_ptr();
+            let src = base as *const u16;
             for i in 0..n {
                 // SAFETY: read element i (in [0,n)), within the Vec.
+                // Both `src` and `base` derive from the single `as_mut_ptr()`.
                 let v = unsafe { *src.add(i) };
                 let b = lut[v as usize];
                 // SAFETY: byte offset i < n <= 2n bytes owned.
@@ -748,6 +752,11 @@ impl Clone for ResolvedMarkers {
             // SAFETY: dst owns >= blen u16 (= 2*blen bytes) capacity.
             unsafe {
                 std::ptr::copy_nonoverlapping(src_bytes.as_ptr(), base, blen);
+                if blen % 2 == 1 {
+                    // Initialize the high byte of the final u16 so every element
+                    // in `0..blen.div_ceil(2)` is fully initialized.
+                    base.add(blen).write(0u8);
+                }
                 // Set logical u16 len so the allocation is freed correctly;
                 // ceil(blen/2) u16 elements cover blen bytes.
                 dst.set_len(blen.div_ceil(2));

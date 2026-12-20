@@ -115,14 +115,21 @@ impl<V: Clone> StreamedResults<V> {
                 while !predicate(&inner) {
                     inner = self.changed.wait(inner).unwrap_or_else(|e| e.into_inner());
                 }
-            } else {
-                let (guard, timed_out) = self
-                    .changed
-                    .wait_timeout(inner, timeout)
-                    .unwrap_or_else(|e| e.into_inner());
-                inner = guard;
-                if timed_out.timed_out() && !predicate(&inner) {
-                    return (None, StreamedGetReturnCode::Timeout);
+            } else if !predicate(&inner) {
+                let deadline = std::time::Instant::now() + timeout;
+                while !predicate(&inner) {
+                    let Some(rem) = deadline.checked_duration_since(std::time::Instant::now())
+                    else {
+                        return (None, StreamedGetReturnCode::Timeout);
+                    };
+                    let (guard, timed_out) = self
+                        .changed
+                        .wait_timeout(inner, rem)
+                        .unwrap_or_else(|e| e.into_inner());
+                    inner = guard;
+                    if timed_out.timed_out() && !predicate(&inner) {
+                        return (None, StreamedGetReturnCode::Timeout);
+                    }
                 }
             }
         }

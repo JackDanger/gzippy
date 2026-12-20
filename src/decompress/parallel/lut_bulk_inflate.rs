@@ -218,7 +218,7 @@ pub fn decode_block(
     // <MARGIN bytes). Byte-exact: the writes are identical, only the redundant
     // capacity checks are removed inside the proven-safe window.
     const FASTLOOP_OUTPUT_MARGIN: usize = 384; // 3 lits + 258 match + slack; > len+48 for copy_match_fast
-    let out_ptr = output.as_mut_ptr();
+    let mut out_ptr = output.as_mut_ptr();
     while *out_pos + FASTLOOP_OUTPUT_MARGIN <= output.len() {
         let decoded = scratch.litlen.decode(bits);
         if decoded.bit_count == 0 {
@@ -287,6 +287,7 @@ pub fn decode_block(
             // Margin guarantees *out_pos + length (<=258) <= output.len();
             // copy_match's own fast/slow split stays correct.
             copy_match(output, out_pos, distance, length, predecessor_window);
+            out_ptr = output.as_mut_ptr();
             symbol >>= 8;
             sym_count -= 1;
         }

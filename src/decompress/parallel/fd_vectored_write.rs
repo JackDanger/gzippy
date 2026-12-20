@@ -268,8 +268,16 @@ pub mod splice {
             iovs: &mut [libc::iovec],
             owner: Box<dyn Any + Send>,
         ) -> SpliceOutcome {
-            if self.pipe_buffer_size < 0 {
+            // Re-query pipe buffer size on every call so F_SETPIPE_SZ growth
+            // or fd reuse (close + reopen as non-pipe or different pipe) is
+            // always reflected conservatively.
+            let sz = unsafe { libc::fcntl(self.fd, libc::F_GETPIPE_SZ) } as i64;
+            if sz < 0 {
+                self.pipe_buffer_size = -1;
                 return SpliceOutcome::Declined(owner);
+            }
+            if self.pipe_buffer_size < 0 || sz > self.pipe_buffer_size {
+                self.pipe_buffer_size = sz;
             }
             let total: usize = iovs.iter().map(|v| v.iov_len).sum();
             match self.vmsplice_all(iovs) {
@@ -296,8 +304,8 @@ pub mod splice {
                 // pages stay alive while the kernel may still reference
                 // them (the use-after-free guard). We account the FULL
                 // `total` so the owner is held for the maximal window.
-                Err(VmspliceFail { err, .. }) => {
-                    self.account(owner, total);
+                Err(VmspliceFail { err, bytes_gifted }) => {
+                    self.account(owner, bytes_gifted);
                     SpliceOutcome::Fatal(err)
                 }
             }
