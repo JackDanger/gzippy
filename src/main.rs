@@ -98,8 +98,12 @@ pub fn set_output_file(path: Option<String>) {
 fn install_signal_handlers() {
     unsafe {
         // SIGINT (Ctrl-C), SIGTERM, SIGHUP: clean up and exit
+        #[cfg(not(feature = "danger"))]
+        let handler = signal_handler as *const () as libc::sighandler_t;
+        #[cfg(feature = "danger")]
+        let handler = libc::SIG_DFL;
         for &sig in &[libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-            libc::signal(sig, signal_handler as *const () as libc::sighandler_t);
+            libc::signal(sig, handler);
         }
         // SIGPIPE: exit quietly (e.g., piping to head)
         libc::signal(libc::SIGPIPE, libc::SIG_DFL);
