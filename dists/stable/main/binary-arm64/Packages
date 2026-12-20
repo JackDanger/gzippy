@@ -1,17 +1,17 @@
 Package: gzippy
-Version: 1.1.0-1
+Version: 1.1.1-1
 Architecture: arm64
 Maintainer: Jack Danger <github@jackdanger.com>
-Installed-Size: 1909
-Depends: libc6 (>= 2.38), libgcc-s1 (>= 4.2)
+Installed-Size: 1853
+Depends: libc6 (>= 2.34), libgcc-s1 (>= 4.2)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy_1.1.0-1_arm64.deb
-Size: 760120
-SHA256: 0948c56dcc83ddb595253f1f8021f19e84e65847cc40d75edc52921a200cd72a
-SHA1: 4d9f6c994c8f0d843ccf7a7b4a182d82a6e7dbe0
-MD5sum: 4f08faf0157857b331908e2d659abfa2
+Filename: pool/main/g/gzippy/gzippy_1.1.1-1_arm64.deb
+Size: 764554
+SHA256: cc1dd2faf97a396be33a260e2bd386504e719ea21080ea2dfc2a02ba00f640d9
+SHA1: f22a5c40222da9d75580a82fd8bc3126edfc9275
+MD5sum: b731aa56c7ee61acbdf9959ee81f1f38
 Description: The fastest parallel gzip
  Gzippy is a high-performance parallel gzip implementation written in Rust.
  It beats gzip and pigz by leveraging multiple CPU cores, SIMD instructions,
@@ -27,19 +27,19 @@ Description: The fastest parallel gzip
 
 Package: gzippy-replace-gzip
 Source: gzippy
-Version: 1.1.0-1
+Version: 1.1.1-1
 Architecture: all
 Maintainer: Jack Danger <github@jackdanger.com>
 Installed-Size: 9
-Depends: gzippy (>= 1.1.0-1)
+Depends: gzippy (>= 1.1.1-1)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.1.0-1_all.deb
-Size: 2658
-SHA256: 6285de6fb072a3640d4530bb23de0414995770627835837dfd533e402da3b557
-SHA1: d8d6a3360a706ce34b7653f5ddaab99726b7ab52
-MD5sum: 5134ae688453a3cc6441c8076f07062f
+Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.1.1-1_all.deb
+Size: 2662
+SHA256: 2f4e7b5bfddbe79a6b690146956bf3b37aa03aa33a3d0ef21b1435b7d8df943f
+SHA1: 573a1509b832ab4a16c75822b6f508c8d6357448
+MD5sum: b66f6b44a88bacc3db08aa1318bbcfc1
 Description: Transitional package — gzippy now replaces gzip automatically
  This is a no-op transitional package. As of gzippy 0.1.6, installing the
  gzippy package automatically diverts /usr/bin/gzip, /usr/bin/gunzip, and
