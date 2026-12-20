@@ -2938,6 +2938,22 @@ thread_local! {
     static HEAD3_POOL: std::cell::RefCell<Vec<u32>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// Which per-thread pool a head table comes from: [`HEAD_POOL`] or [`HEAD3_POOL`].
+#[derive(Clone, Copy)]
+enum HeadPool {
+    Head,
+    Head3,
+}
+
+impl HeadPool {
+    fn with<R, F: FnOnce(&std::cell::RefCell<Vec<u32>>) -> R>(self, f: F) -> R {
+        match self {
+            HeadPool::Head => HEAD_POOL.with(f),
+            HeadPool::Head3 => HEAD3_POOL.with(f),
+        }
+    }
+}
+
 /// Acquire a `len`-element `Vec<u32>` filled with [`NO_POS`], reused from
 /// this thread's pool (`HEAD_POOL`/`HEAD3_POOL`) when a previous chunk left
 /// one there, or freshly allocated on this thread's first use.
@@ -2952,7 +2968,7 @@ thread_local! {
 /// Give the table back with [`release_head_table`] once `run()` is done
 /// with it.
 fn acquire_head_table(
-    pool: &'static std::thread::LocalKey<std::cell::RefCell<Vec<u32>>>,
+    pool: HeadPool,
     len: usize,
 ) -> Vec<u32> {
     let mut v = pool.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
@@ -2971,7 +2987,7 @@ fn acquire_head_table(
 /// Return a table acquired via [`acquire_head_table`] to its thread-local
 /// pool for the next `run()` call on this thread.
 fn release_head_table(
-    pool: &'static std::thread::LocalKey<std::cell::RefCell<Vec<u32>>>,
+    pool: HeadPool,
     v: Vec<u32>,
 ) {
     pool.with(|cell| *cell.borrow_mut() = v);
@@ -3193,7 +3209,7 @@ pub(super) fn run<
     // hands back whichever capacity was last released —
     // `acquire_head_table` re-sizes to the requested length either way.
     let mut head = acquire_head_table(
-        &HEAD_POOL,
+        HeadPool::Head,
         if INTERLEAVED {
             L1_HEAD_ENTRIES
         } else {
@@ -3264,7 +3280,7 @@ pub(super) fn run<
     // allocation. No longer `l1-tune`-only: this table backs the DEFAULT L1
     // path now.
     let mut head3: Vec<u32> = if !ACCEL && hash3.enabled {
-        acquire_head_table(&HEAD3_POOL, 1usize << hash3.bits)
+        acquire_head_table(HeadPool::Head3, 1usize << hash3.bits)
     } else {
         Vec::new()
     };
@@ -3753,9 +3769,9 @@ pub(super) fn run<
     // released when it was actually acquired (mirrors the condition at its
     // declaration) — releasing the `Vec::new()` placeholder from the
     // not-enabled arm would stomp a real pooled buffer with an empty one.
-    release_head_table(&HEAD_POOL, head);
+    release_head_table(HeadPool::Head, head);
     if !ACCEL && hash3.enabled {
-        release_head_table(&HEAD3_POOL, head3);
+        release_head_table(HeadPool::Head3, head3);
     }
 
     // One flush for the whole call — see `FastLocalCounters`'s doc comment.
