@@ -293,25 +293,61 @@ pub fn deflate_stream_byte_len(deflate_data: &[u8]) -> Result<usize> {
         let btype = ((bits.peek() >> 1) & 3) as u8;
         bits.consume(3);
 
-        out_pos = match btype {
-            0 => crate::decompress::inflate::consume_first_decode::decode_stored_pub(
-                &mut bits,
-                &mut output,
-                out_pos,
-            )?,
-            1 => crate::decompress::inflate::consume_first_decode::decode_fixed_pub(
-                &mut bits,
-                &mut output,
-                out_pos,
-            )?,
-            2 => crate::decompress::inflate::consume_first_decode::decode_dynamic_pub(
-                &mut bits,
-                &mut output,
-                out_pos,
-            )?,
-            3 => return Err(Error::new(ErrorKind::InvalidData, "Reserved block type")),
-            _ => unreachable!(),
-        };
+        let block_bit_start = bits.bit_position();
+        let mut block_out_start = out_pos;
+        loop {
+            let mut trial_bits = Bits::at_bit_offset(deflate_data, block_bit_start);
+            let res = match btype {
+                0 => crate::decompress::inflate::consume_first_decode::decode_stored_pub(
+                    &mut trial_bits,
+                    &mut output,
+                    block_out_start,
+                ),
+                1 => crate::decompress::inflate::consume_first_decode::decode_fixed_pub(
+                    &mut trial_bits,
+                    &mut output,
+                    block_out_start,
+                ),
+                2 => crate::decompress::inflate::consume_first_decode::decode_dynamic_pub(
+                    &mut trial_bits,
+                    &mut output,
+                    block_out_start,
+                ),
+                3 => return Err(Error::new(ErrorKind::InvalidData, "Reserved block type")),
+                _ => unreachable!(),
+            };
+            match res {
+                Ok(new_pos) => {
+                    bits = trial_bits;
+                    out_pos = new_pos;
+                    break;
+                }
+                Err(e) if e.kind() == ErrorKind::WriteZero => {
+                    // Single DEFLATE block exceeded the current scratch buffer
+                    // (> 8 MiB); grow up to the RFC 1951 1032:1 expansion ceiling
+                    // and retry this block.
+                    let ceiling = deflate_data
+                        .len()
+                        .saturating_mul(1032)
+                        .saturating_add(64 * 1024)
+                        .min(1 << 31);
+                    if output.len() >= ceiling {
+                        return Err(Error::new(
+                            ErrorKind::InvalidData,
+                            "deflate block exceeds maximum plausible expansion",
+                        ));
+                    }
+                    let new_len = output
+                        .len()
+                        .saturating_mul(2)
+                        .max(block_out_start + 8 * 1024 * 1024)
+                        .min(ceiling);
+                    output.resize(new_len, 0);
+                    block_out_start = out_pos;
+                }
+                Err(e) => return Err(e),
+            }
+        }
 
         if bfinal {
             break;
@@ -364,7 +400,14 @@ pub fn decompress_from_checkpoint(
     checkpoint: &ScanCheckpoint,
     max_output: usize,
 ) -> Result<Vec<u8>> {
-    const INITIAL_BUF: usize = 8 * 1024 * 1024;
+    const INITIAL_BUF: usize = 64 * 1024;
+
+    if checkpoint.input_byte_pos > deflate_data.len() {
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            "checkpoint byte position exceeds deflate stream length",
+        ));
+    }
 
     let mut bits = Bits::new(deflate_data);
     bits.pos = checkpoint.input_byte_pos;
@@ -372,7 +415,11 @@ pub fn decompress_from_checkpoint(
     bits.bitsleft = checkpoint.bitsleft;
 
     let window_len = checkpoint.window.len().min(WINDOW_SIZE);
-    let mut output = vec![0u8; INITIAL_BUF.max(max_output.saturating_add(window_len))];
+    let init_cap = max_output
+        .min(8 * 1024 * 1024)
+        .max(INITIAL_BUF)
+        .saturating_add(window_len);
+    let mut output = vec![0u8; init_cap];
     if window_len > 0 {
         output[..window_len]
             .copy_from_slice(&checkpoint.window[checkpoint.window.len() - window_len..]);
@@ -380,13 +427,25 @@ pub fn decompress_from_checkpoint(
     let mut out_pos = window_len;
 
     loop {
-        if out_pos >= window_len + max_output {
+        if out_pos >= window_len.saturating_add(max_output) {
             break;
         }
-        if out_pos + 4 * 1024 * 1024 > output.len() {
-            output.resize((output.len() * 2).max(out_pos + 8 * 1024 * 1024), 0);
+        if out_pos + 256 * 1024 > output.len() {
+            let cap = window_len
+                .saturating_add(max_output)
+                .saturating_add(64 * 1024)
+                .min(1 << 31);
+            if output.len() < cap {
+                let new_len = output
+                    .len()
+                    .saturating_mul(2)
+                    .max(out_pos + 1024 * 1024)
+                    .min(cap);
+                output.resize(new_len, 0);
+            }
         }
 
+        let bit_before = bits.bit_position();
         if bits.available() < 3 {
             bits.refill();
         }
@@ -395,42 +454,72 @@ pub fn decompress_from_checkpoint(
         let btype = ((bits.peek() >> 1) & 3) as u8;
         bits.consume(3);
 
+        let block_bit_start = bits.bit_position();
         let old_out_pos = out_pos;
-        match btype {
-            0 => {
-                out_pos = crate::decompress::inflate::consume_first_decode::decode_stored_pub(
-                    &mut bits,
+        loop {
+            let mut trial_bits = Bits::at_bit_offset(deflate_data, block_bit_start);
+            let res = match btype {
+                0 => crate::decompress::inflate::consume_first_decode::decode_stored_pub(
+                    &mut trial_bits,
                     &mut output,
-                    out_pos,
-                )?
-            }
-            1 => {
-                out_pos = crate::decompress::inflate::consume_first_decode::decode_fixed_pub(
-                    &mut bits,
+                    old_out_pos,
+                ),
+                1 => crate::decompress::inflate::consume_first_decode::decode_fixed_pub(
+                    &mut trial_bits,
                     &mut output,
-                    out_pos,
-                )?
-            }
-            2 => {
-                out_pos = crate::decompress::inflate::consume_first_decode::decode_dynamic_pub(
-                    &mut bits,
+                    old_out_pos,
+                ),
+                2 => crate::decompress::inflate::consume_first_decode::decode_dynamic_pub(
+                    &mut trial_bits,
                     &mut output,
-                    out_pos,
-                )?
+                    old_out_pos,
+                ),
+                3 => return Err(Error::new(ErrorKind::InvalidData, "Reserved block type")),
+                _ => unreachable!(),
+            };
+            match res {
+                Ok(new_pos) => {
+                    bits = trial_bits;
+                    out_pos = new_pos;
+                    break;
+                }
+                Err(e) if e.kind() == ErrorKind::WriteZero => {
+                    let max_deflate_expansion = deflate_data
+                        .len()
+                        .saturating_mul(1032)
+                        .saturating_add(window_len)
+                        .saturating_add(64 * 1024);
+                    let ceiling = window_len
+                        .saturating_add(max_output)
+                        .saturating_add(64 * 1024)
+                        .max(max_deflate_expansion)
+                        .min(1 << 31);
+                    if output.len() >= ceiling {
+                        return Err(e);
+                    }
+                    let new_len = output
+                        .len()
+                        .saturating_mul(2)
+                        .max(old_out_pos + 1024 * 1024)
+                        .min(ceiling);
+                    output.resize(new_len, 0);
+                }
+                Err(e) => return Err(e),
             }
-            3 => return Err(Error::new(ErrorKind::InvalidData, "Reserved block type")),
-            _ => unreachable!(),
-        }
-
-        if out_pos == old_out_pos {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                "Decode made no progress",
-            ));
         }
 
         if bfinal {
             break;
+        }
+
+        // Valid 0-byte blocks (e.g. sync-flush empty stored blocks) advance
+        // the bit cursor even though `out_pos == old_out_pos`; only reject when
+        // neither output nor input bit position advanced.
+        if out_pos == old_out_pos && bits.bit_position() <= bit_before {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "Decode made no progress",
+            ));
         }
     }
 

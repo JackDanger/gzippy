@@ -832,10 +832,11 @@ impl CRC32Calculator {
             to_append.crc32(),
             to_append.stream_size_in_bytes,
         );
-        // Reset the running fold and store the combined CRC.
-        self.running = 0;
+        // Keep the combined CRC in `running` so subsequent `update()` calls
+        // continue folding cleanly on top of the combined state.
+        self.running = combined;
         self.stream_size_in_bytes += to_append.stream_size_in_bytes;
-        self.finalized_crc = combined;
+        self.finalized_crc = 0;
     }
 
     /// Mirror of `CRC32Calculator::prepend` (crc32.hpp:332-339).
@@ -846,9 +847,9 @@ impl CRC32Calculator {
             return;
         }
         let combined = combine_crc32(to_prepend.crc32(), self.crc32(), self.stream_size_in_bytes);
-        self.running = 0;
+        self.running = combined;
         self.stream_size_in_bytes += to_prepend.stream_size_in_bytes;
-        self.finalized_crc = combined;
+        self.finalized_crc = 0;
     }
 }
 

@@ -654,7 +654,8 @@ pub fn compress_file(filename: &str, args: &GzippyArgs) -> GzippyResult<i32> {
                 if let Some(ref f) = out_meta {
                     copy_stat(&istat, f, None);
                     if args.synchronous {
-                        let _ = f.sync_all();
+                        // Preserve the source if delayed writes failed.
+                        f.sync_all()?;
                     }
                 }
             }
@@ -849,8 +850,12 @@ fn compress_directory(dirname: &str, args: &GzippyArgs) -> GzippyResult<i32> {
         let entry = entry?;
         let path = entry.path();
         if !entry.file_type().is_dir() {
-            let path_str = path.to_string_lossy();
-            match compress_file(&path_str, args) {
+            let Some(path_str) = path.to_str() else {
+                eprintln!("gzippy: {}: non-UTF-8 path -- skipped", path.display());
+                exit_code = 1;
+                continue;
+            };
+            match compress_file(path_str, args) {
                 Ok(code) => {
                     // gzip's WARN-escalation ledger (gzip.h:263-264), same
                     // rule as the top-level file loop: ERROR (1) wins

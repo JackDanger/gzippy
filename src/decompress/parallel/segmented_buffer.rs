@@ -217,10 +217,14 @@ impl SegmentedU8 {
         debug_assert!(self.front.is_empty(), "a3 output is decode-time");
         self.ensure_buf(ALLOCATION_CHUNK_SIZE);
         debug_assert!(self.buf.capacity() >= ALLOCATION_CHUNK_SIZE);
+        let len = self.buf.len();
         let cap = self.buf.capacity();
-        // SAFETY: `cap` bytes are allocated; `[0, len())` is initialized
-        // (prefill and/or prior commits); the tail is writable spare.
-        unsafe { std::slice::from_raw_parts_mut(self.buf.as_mut_ptr(), cap) }
+        // SAFETY: `cap` bytes are allocated; `[0, len)` is initialized, and
+        // we initialize `[len, cap)` before forming `&mut [u8]`.
+        unsafe {
+            std::ptr::write_bytes(self.buf.as_mut_ptr().add(len), 0, cap - len);
+            std::slice::from_raw_parts_mut(self.buf.as_mut_ptr(), cap)
+        }
     }
 
     /// Write every decoded payload byte, skipping the first `skip_prefix`
@@ -303,9 +307,13 @@ impl SegmentedU8 {
         }
         let window = ALLOCATION_CHUNK_SIZE.min(self.buf.capacity() - len);
         debug_assert!(window > 0, "writable_tail: no spare capacity");
-        // SAFETY: `[len, len+window)` lies within the allocation; the
-        // caller writes before any read, then calls `commit`.
-        unsafe { std::slice::from_raw_parts_mut(self.buf.as_mut_ptr().add(len), window) }
+        // SAFETY: `[len, len+window)` lies within the allocation; initialize
+        // before forming `&mut [u8]` so uninit bytes are never exposed.
+        unsafe {
+            let ptr = self.buf.as_mut_ptr().add(len);
+            std::ptr::write_bytes(ptr, 0, window);
+            std::slice::from_raw_parts_mut(ptr, window)
+        }
     }
 
     /// Like [`Self::writable_tail`] but guarantees AT LEAST `min_spare` bytes of
@@ -328,9 +336,13 @@ impl SegmentedU8 {
         }
         let spare = self.buf.capacity() - len;
         debug_assert!(spare >= min_spare, "writable_tail_reserve: short spare");
-        // SAFETY: `[len, len+spare)` lies within the allocation; caller writes
-        // before any read, then calls `commit`.
-        unsafe { std::slice::from_raw_parts_mut(self.buf.as_mut_ptr().add(len), spare) }
+        // SAFETY: `[len, len+spare)` lies within the allocation; initialize
+        // before forming `&mut [u8]` so uninit bytes are never exposed.
+        unsafe {
+            let ptr = self.buf.as_mut_ptr().add(len);
+            std::ptr::write_bytes(ptr, 0, spare);
+            std::slice::from_raw_parts_mut(ptr, spare)
+        }
     }
 
     /// Copy-free-to-final contig decode window (gzippy-native FOLD post-flip

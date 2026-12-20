@@ -886,9 +886,17 @@ pub(crate) fn decompress_multi_member_sequential<W: Write>(
 
 /// Decompress zlib data (2-byte header + deflate + 4-byte Adler32).
 pub(crate) fn decompress_zlib_turbo<W: Write>(data: &[u8], writer: &mut W) -> GzippyResult<u64> {
+    use crate::compress::zlib_container::{adler32, is_zlib_stream};
+    use crate::decompress::inflate::consume_first_decode::{inflate_consume_first_bits, Bits};
+
     if data.len() < 6 {
         return Err(GzippyError::invalid_argument(
             "Zlib data too short".to_string(),
+        ));
+    }
+    if !is_zlib_stream(data) {
+        return Err(GzippyError::decompression(
+            "invalid zlib header".to_string(),
         ));
     }
     let deflate_data = &data[2..data.len() - 4];
@@ -901,8 +909,28 @@ pub(crate) fn decompress_zlib_turbo<W: Write>(data: &[u8], writer: &mut W) -> Gz
     const OUTPUT_CAP: usize = 1 << 31; // 2 GiB ceiling, as in decompress_raw_bytes
     loop {
         let mut output_buf = vec![0u8; output_len];
-        match crate::decompress::bgzf::inflate_into_pub(deflate_data, &mut output_buf) {
+        let mut bits = Bits::new(deflate_data);
+        match inflate_consume_first_bits(&mut bits, &mut output_buf) {
             Ok(size) => {
+                let consumed = bits.bit_position().div_ceil(8);
+                let trailer_off = 2 + consumed;
+                if trailer_off + 4 > data.len() {
+                    return Err(GzippyError::decompression(
+                        "zlib stream truncated before Adler-32 trailer".to_string(),
+                    ));
+                }
+                let expected_adler = u32::from_be_bytes([
+                    data[trailer_off],
+                    data[trailer_off + 1],
+                    data[trailer_off + 2],
+                    data[trailer_off + 3],
+                ]);
+                let actual_adler = adler32(&output_buf[..size]);
+                if actual_adler != expected_adler {
+                    return Err(GzippyError::decompression(format!(
+                        "zlib Adler-32 mismatch (expected {expected_adler:08x}, got {actual_adler:08x})"
+                    )));
+                }
                 writer.write_all(&output_buf[..size])?;
                 writer.flush()?;
                 return Ok(size as u64);

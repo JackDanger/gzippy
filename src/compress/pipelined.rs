@@ -264,6 +264,11 @@ pub struct PipelinedGzEncoder {
     container: ContainerKind,
 }
 
+#[inline(never)]
+fn flush_writer<W: Write>(writer: &mut W) -> io::Result<()> {
+    writer.flush()
+}
+
 impl PipelinedGzEncoder {
     pub fn new(compression_level: u32, num_threads: usize) -> Self {
         Self {
@@ -320,6 +325,7 @@ impl PipelinedGzEncoder {
     fn grid_block_size(&self, input_len: usize, num_threads: usize, level: u32) -> usize {
         self.block_size_override
             .unwrap_or_else(|| pipelined_block_size(input_len, num_threads, level))
+            .max(1024)
     }
 
     pub fn set_header_info(&mut self, info: GzipHeaderInfo) {
@@ -367,7 +373,9 @@ impl PipelinedGzEncoder {
         // T1 uses the exact one-shot encoder. T>1 uses the parallel pipeline
         // (which may emit different bytes than T1 — CLAUDE.md STEP 2 allows this).
         if self.compression_level <= 12 && self.num_threads == 1 {
-            return self.compress_exact_to_writer(data, &mut writer);
+            let n = self.compress_exact_to_writer(data, &mut writer)?;
+            flush_writer(&mut writer)?;
+            return Ok(n);
         }
         if data.is_empty() {
             // Container header + one empty BFINAL stored block + trailer
@@ -392,6 +400,7 @@ impl PipelinedGzEncoder {
                     writer.write_all(&adler32(data).to_be_bytes())?; // empty Adler-32 = 1
                 }
             }
+            flush_writer(&mut writer)?;
             return Ok(0);
         }
         if self.compression_level == 0 {
@@ -420,6 +429,7 @@ impl PipelinedGzEncoder {
                     writer.write_all(&adler32(data).to_be_bytes())?;
                 }
             }
+            flush_writer(&mut writer)?;
             return Ok(data.len() as u64);
         }
         self.compress_parallel_pipeline_pure(data, writer)?;
@@ -842,6 +852,7 @@ impl PipelinedGzEncoder {
             }
         }
 
+        flush_writer(&mut writer)?;
         Ok(())
     }
 

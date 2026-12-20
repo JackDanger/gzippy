@@ -106,10 +106,11 @@ impl BitWriter {
         if self.bitcount + n > BITBUF_NBITS {
             self.flush_bits();
         }
-        if self.bitcount + n > 64 {
+        if self.bitcount + n > BITBUF_NBITS {
             // Unreachable for every current caller (n <= 32 codewords, 22-bit
             // sequences; the test seeding a fresh writer with 63 bits lands
-            // here with bitcount == 0). Cost is header-path only.
+            // here with bitcount == 0). Keep bitcount <= BITBUF_NBITS (63)
+            // so `flush_bits` can never shift right by 64.
             for i in 0..n {
                 self.add_bits((val >> i) & 1, 1);
             }
@@ -360,6 +361,9 @@ impl BitWriter {
         if bytes.is_empty() {
             debug_assert_eq!(pad_bits, 0, "pad bits on an empty fragment");
             return;
+        }
+        if self.bitcount >= 8 {
+            self.flush_bits();
         }
         if stored {
             debug_assert_eq!(

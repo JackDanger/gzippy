@@ -166,13 +166,29 @@ impl ConsumeFirstTable {
         let mut main = vec![CFEntry::end_of_block(1); CF_TABLE_SIZE];
         let mut sub = Vec::with_capacity(SUBTABLE_ENOUGH);
 
-        // Count code lengths
+        // Count code lengths and validate Kraft inequality
         let mut bl_count = [0u32; 16];
         let mut max_len = 0u8;
         for &len in code_lengths {
-            if len > 0 && len <= 15 {
+            if len > 15 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Huffman code length exceeds 15",
+                ));
+            }
+            if len > 0 {
                 bl_count[len as usize] += 1;
                 max_len = max_len.max(len);
+            }
+        }
+        let mut left: i32 = 1;
+        for &cnt in &bl_count[1..=15] {
+            left = (left << 1) - cnt as i32;
+            if left < 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Over-subscribed Huffman code",
+                ));
             }
         }
 
@@ -399,7 +415,7 @@ pub fn decode_block_consume_first(
             return Ok(true);
         }
 
-        if entry.is_subtable() {
+        let len_symbol = if entry.is_subtable() {
             // Subtable lookup (rare - codes > 11 bits)
             let sub_entry = lit_table.lookup_sub(entry, bitbuf);
             let sub_bits = sub_entry.bits();
@@ -418,15 +434,9 @@ pub fn decode_block_consume_first(
                 *bit_offset = (8 - (bits_in_buf % 8) as u8) % 8;
                 return Ok(true);
             }
-            // Length from subtable - fall through to length handling
-        }
-
-        // Length code - decode match
-        let len_symbol = if entry.is_length() {
-            entry.symbol()
+            sub_entry.symbol()
         } else {
-            // From subtable
-            lit_table.lookup_sub(entry, bitbuf).symbol()
+            entry.symbol()
         };
 
         if !(257..=285).contains(&len_symbol) {
@@ -528,19 +538,31 @@ pub struct CachedTablePair {
     pub dist_table: Arc<ConsumeFirstTable>,
 }
 
-/// Global table cache for JIT-style optimization
-/// Uses FNV-1a hash of code lengths as key
-static TABLE_CACHE: std::sync::OnceLock<Mutex<HashMap<u64, CachedTablePair>>> =
+const MAX_CF_TABLE_CACHE_ENTRIES: usize = 64;
+
+/// Global table cache for JIT-style optimization.
+/// Keyed by FNV-1a hash and verified by exact code-length equality.
+#[allow(clippy::type_complexity)]
+static TABLE_CACHE: std::sync::OnceLock<Mutex<HashMap<u64, (Vec<u8>, Vec<u8>, CachedTablePair)>>> =
     std::sync::OnceLock::new();
 
-fn get_cache() -> &'static Mutex<HashMap<u64, CachedTablePair>> {
+#[allow(clippy::type_complexity)]
+fn get_cache() -> &'static Mutex<HashMap<u64, (Vec<u8>, Vec<u8>, CachedTablePair)>> {
     TABLE_CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
 /// Compute a fast hash of code lengths for cache lookup (FNV-1a)
 fn hash_code_lengths(lit_lens: &[u8], dist_lens: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf29ce484222325;
-    for &b in lit_lens.iter().chain(dist_lens.iter()) {
+    hash ^= lit_lens.len() as u64;
+    hash = hash.wrapping_mul(0x100000001b3);
+    for &b in lit_lens {
+        hash ^= b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash ^= dist_lens.len() as u64;
+    hash = hash.wrapping_mul(0x100000001b3);
+    for &b in dist_lens {
         hash ^= b as u64;
         hash = hash.wrapping_mul(0x100000001b3);
     }
@@ -554,11 +576,13 @@ fn hash_code_lengths(lit_lens: &[u8], dist_lens: &[u8]) -> u64 {
 pub fn get_or_build_tables(lit_lens: &[u8], dist_lens: &[u8]) -> io::Result<CachedTablePair> {
     let hash = hash_code_lengths(lit_lens, dist_lens);
 
-    // Fast path: check cache
+    // Fast path: check cache with exact length-slice verification
     {
-        let cache = get_cache().lock().unwrap();
-        if let Some(cached) = cache.get(&hash) {
-            return Ok(cached.clone());
+        let cache = get_cache().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((cached_ll, cached_d, cached)) = cache.get(&hash) {
+            if cached_ll.as_slice() == lit_lens && cached_d.as_slice() == dist_lens {
+                return Ok(cached.clone());
+            }
         }
     }
 
@@ -571,14 +595,18 @@ pub fn get_or_build_tables(lit_lens: &[u8], dist_lens: &[u8]) -> io::Result<Cach
         dist_table,
     };
 
-    // Store in cache
+    // Store in cache (bounded to avoid unbounded memory growth)
     {
-        let mut cache = get_cache().lock().unwrap();
-        // Double-check in case another thread built it
-        if let Some(existing) = cache.get(&hash) {
-            return Ok(existing.clone());
+        let mut cache = get_cache().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((cached_ll, cached_d, existing)) = cache.get(&hash) {
+            if cached_ll.as_slice() == lit_lens && cached_d.as_slice() == dist_lens {
+                return Ok(existing.clone());
+            }
         }
-        cache.insert(hash, pair.clone());
+        if cache.len() >= MAX_CF_TABLE_CACHE_ENTRIES {
+            cache.clear();
+        }
+        cache.insert(hash, (lit_lens.to_vec(), dist_lens.to_vec(), pair.clone()));
     }
 
     Ok(pair)

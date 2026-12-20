@@ -102,6 +102,14 @@ impl LitLenEntry {
         Self(((base as u32) << 16) | ((codeword_bits as u32) << 8) | (total_bits as u32))
     }
 
+    /// Create an invalid/reserved symbol entry (bit 15 set, bits 14 & 13 clear)
+    /// so reserved symbols 286/287 and unassigned slots fail closed in the
+    /// cold exceptional branch without slowing down the hot literal/length path.
+    #[inline(always)]
+    pub const fn invalid(codeword_bits: u8) -> Self {
+        Self(HUFFDEC_EXCEPTIONAL | (codeword_bits as u32))
+    }
+
     /// Create an end-of-block entry
     #[inline(always)]
     pub const fn end_of_block(codeword_bits: u8) -> Self {
@@ -362,12 +370,33 @@ impl LitLenTable {
         let table_bits = Self::TABLE_BITS;
         let main_size = 1usize << table_bits;
 
-        // Count codes of each length
+        // Count codes of each length and validate max length <= 15
         let mut count = [0u16; 16];
+        let mut total_syms = 0u32;
         for &len in code_lengths {
-            if len > 0 && len <= 15 {
-                count[len as usize] += 1;
+            if len > 15 {
+                return None;
             }
+            if len > 0 {
+                count[len as usize] += 1;
+                total_syms += 1;
+            }
+        }
+        if total_syms == 0 {
+            return None;
+        }
+
+        // Kraft inequality validation: reject over-subscribed trees and
+        // incomplete trees (except the RFC 1951 degenerate 1-symbol length-1 tree).
+        let mut left: i32 = 1;
+        for len in 1..=15 {
+            left = (left << 1) - count[len] as i32;
+            if left < 0 {
+                return None;
+            }
+        }
+        if left > 0 && !(total_syms == 1 && count[1] == 1) {
+            return None;
         }
 
         // Compute first code for each length
@@ -378,10 +407,11 @@ impl LitLenTable {
             first_code[len] = code;
         }
 
-        // Allocate table with space for subtables
+        // Allocate table with space for subtables; initialize unused slots to
+        // `invalid(0)` so any incomplete single-symbol hole fails closed.
         let max_subtable_entries = (1usize << Self::MAX_SUBTABLE_BITS)
             * code_lengths.iter().filter(|&&l| l > table_bits).count();
-        let mut entries = vec![LitLenEntry(0); main_size + max_subtable_entries];
+        let mut entries = vec![LitLenEntry::invalid(0); main_size + max_subtable_entries];
         let mut subtable_next = main_size;
 
         // Assign codes to symbols
@@ -492,19 +522,23 @@ impl LitLenTable {
     /// Look up entry by direct index (for SIMD parallel decode)
     #[inline(always)]
     pub fn lookup_by_index(&self, idx: usize) -> LitLenEntry {
-        // SAFETY: caller must ensure idx is within table bounds (0..2048 for main table)
-        unsafe { *self.entries.get_unchecked(idx) }
+        self.entries
+            .get(idx)
+            .copied()
+            .unwrap_or(LitLenEntry::invalid(0))
     }
 
-    /// Look up a subtable entry (unsafe unchecked for max speed)
+    /// Look up a subtable entry
     #[inline(always)]
     pub fn lookup_subtable(&self, entry: LitLenEntry, bits: u64) -> LitLenEntry {
         let subtable_start = entry.subtable_start() as usize;
-        let subtable_bits = entry.subtable_bits();
-        let main_bits = entry.main_table_bits();
+        let subtable_bits = entry.subtable_bits().min(15);
+        let main_bits = entry.main_table_bits().min(63);
         let idx = ((bits >> main_bits) as usize) & ((1usize << subtable_bits) - 1);
-        // SAFETY: subtable entries are allocated during build
-        unsafe { *self.entries.get_unchecked(subtable_start + idx) }
+        self.entries
+            .get(subtable_start + idx)
+            .copied()
+            .unwrap_or(LitLenEntry::invalid(0))
     }
 
     /// Look up subtable entry from already-shifted bitbuf (libdeflate
@@ -515,10 +549,12 @@ impl LitLenTable {
     #[inline(always)]
     pub fn lookup_subtable_direct(&self, entry: LitLenEntry, shifted_bits: u64) -> LitLenEntry {
         let subtable_start = entry.subtable_start() as usize;
-        let subtable_bits = entry.subtable_bits();
+        let subtable_bits = entry.subtable_bits().min(15);
         let idx = (shifted_bits as usize) & ((1usize << subtable_bits) - 1);
-        // SAFETY: subtable entries are allocated during build
-        unsafe { *self.entries.get_unchecked(subtable_start + idx) }
+        self.entries
+            .get(subtable_start + idx)
+            .copied()
+            .unwrap_or(LitLenEntry::invalid(0))
     }
 
     /// Resolve an entry (handle subtables)
@@ -639,11 +675,29 @@ impl DistTable {
         let table_bits = Self::TABLE_BITS;
         let main_size = 1usize << table_bits;
 
-        // Count codes of each length
+        // Count codes of each length and reject lengths > 15
         let mut count = [0u16; 16];
         for &len in code_lengths {
-            if len > 0 && len <= 15 {
+            if len > 15 {
+                self.used = 0;
+                return false;
+            }
+            if len > 0 {
                 count[len as usize] += 1;
+            }
+        }
+
+        // Kraft inequality validation: reject over-subscribed distance trees.
+        // (Incomplete distance trees — e.g. 0-symbol literal-only blocks,
+        // 1-symbol degenerate trees, and 30-symbol fixed trees — are valid per
+        // RFC 1951/zlib; unassigned slots stay `DistEntry(0)` and are rejected
+        // on lookup.)
+        let mut left: i32 = 1;
+        for len in 1..=15 {
+            left = (left << 1) - count[len] as i32;
+            if left < 0 {
+                self.used = 0;
+                return false;
             }
         }
 
@@ -744,15 +798,17 @@ impl DistTable {
         unsafe { *self.entries.get_unchecked(idx) }
     }
 
-    /// Look up a subtable entry (unsafe unchecked for max speed)
+    /// Look up a subtable entry (bounds-checked for safe public API soundness)
     #[inline(always)]
     pub fn lookup_subtable(&self, entry: DistEntry, bits: u64) -> DistEntry {
         let subtable_start = entry.subtable_start() as usize;
-        let subtable_bits = entry.subtable_bits();
-        let main_bits = entry.main_table_bits();
+        let subtable_bits = entry.subtable_bits().min(15);
+        let main_bits = entry.main_table_bits().min(63);
         let idx = ((bits >> main_bits) as usize) & ((1usize << subtable_bits) - 1);
-        // SAFETY: subtable entries are allocated during build
-        unsafe { *self.entries.get_unchecked(subtable_start + idx) }
+        self.entries
+            .get(subtable_start + idx)
+            .copied()
+            .unwrap_or(DistEntry(0))
     }
 
     /// Look up subtable entry from already-shifted bitbuf (libdeflate fastloop pattern)
@@ -760,10 +816,12 @@ impl DistTable {
     #[inline(always)]
     pub fn lookup_subtable_direct(&self, entry: DistEntry, shifted_bits: u64) -> DistEntry {
         let subtable_start = entry.subtable_start() as usize;
-        let subtable_bits = entry.subtable_bits();
+        let subtable_bits = entry.subtable_bits().min(15);
         let idx = (shifted_bits as usize) & ((1usize << subtable_bits) - 1);
-        // SAFETY: subtable entries are allocated during build
-        unsafe { *self.entries.get_unchecked(subtable_start + idx) }
+        self.entries
+            .get(subtable_start + idx)
+            .copied()
+            .unwrap_or(DistEntry(0))
     }
 
     /// Raw entries base pointer for the asm-kernel's `[dist_tbl + idx*4]`
@@ -883,16 +941,10 @@ fn create_litlen_entry(symbol: usize, codeword_bits: u8) -> LitLenEntry {
         let (base, extra) = LENGTH_TABLE[idx];
         LitLenEntry::length(base, extra, codeword_bits)
     } else {
-        // Reserved symbols 286/287 (RFC 1951 §3.2.5). They get codewords only
-        // in the FIXED code (dynamic headers with HLIT > 286 are rejected at
-        // parse time). This used to be `LitLenEntry(0)` — a 0-BIT, length-0
-        // match that consumed nothing, so a dynamic code assigning 286 spun the
-        // body loop forever. Mirror libdeflate's `litlen_decode_results`
-        // (deflate_decompress.c:587, `ENTRY(258, 0)` for 285/286/287): consume
-        // the real codeword and decode as a length-258 match, so the stream
-        // always makes progress and an invalid stream fails on its distance or
-        // its CRC — with no extra branch in the per-symbol fastloops.
-        LitLenEntry::length(258, 0, codeword_bits)
+        // Reserved symbols 286/287 (RFC 1951 §3.2.5): mark as invalid so they
+        // fail closed in the cold exceptional branch instead of decoding as a
+        // length-258 match.
+        LitLenEntry::invalid(codeword_bits)
     }
 }
 

@@ -37,11 +37,19 @@ impl GzipHeaderInfo {
         header.extend_from_slice(&self.mtime.to_le_bytes());
         header.extend_from_slice(&[0x00, 0xff]); // XFL, OS
         if let Some(ref name) = self.filename {
-            header.extend_from_slice(name.as_bytes());
+            for &b in name.as_bytes() {
+                if b != 0 {
+                    header.push(b);
+                }
+            }
             header.push(0);
         }
         if let Some(ref comment) = self.comment {
-            header.extend_from_slice(comment.as_bytes());
+            for &b in comment.as_bytes() {
+                if b != 0 {
+                    header.push(b);
+                }
+            }
             header.push(0);
         }
         header

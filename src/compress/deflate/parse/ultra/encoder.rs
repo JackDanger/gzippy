@@ -87,6 +87,7 @@ impl ZopfliGzEncoder {
         let size = data.len() as u32;
         writer.write_all(&crc.to_le_bytes())?;
         writer.write_all(&size.to_le_bytes())?;
+        writer.flush()?;
 
         Ok(())
     }
@@ -132,24 +133,16 @@ impl ZopfliGzEncoder {
         Ok(())
     }
 
-    /// Write an empty gzip file
+    /// Write a valid empty gzip member (header + empty final DEFLATE block + trailer)
     fn write_empty_gzip<W: Write>(&self, mut writer: W) -> io::Result<()> {
-        // Magic bytes
-        writer.write_all(&[0x1f, 0x8b])?;
-        // CM
-        writer.write_all(&[8])?;
-        // FLG
-        writer.write_all(&[0])?;
-        // MTIME
-        writer.write_all(&[0, 0, 0, 0])?;
-        // XFL
-        writer.write_all(&[0])?;
-        // OS
-        writer.write_all(&[255])?;
+        self.write_gzip_header(&mut writer)?;
+        // Empty final fixed-Huffman DEFLATE block: BFINAL=1, BTYPE=01, EOB (7 zero bits) -> [0x03, 0x00]
+        writer.write_all(&[0x03, 0x00])?;
         // CRC32 of empty data: 0x00000000
         writer.write_all(&[0, 0, 0, 0])?;
         // ISIZE: 0
         writer.write_all(&[0, 0, 0, 0])?;
+        writer.flush()?;
         Ok(())
     }
 }

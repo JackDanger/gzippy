@@ -61,11 +61,15 @@ impl PackedEntry {
         Self(DIST_SLOW | ((length_minus_3 as u32) << SYMBOL_SHIFT) | (bits as u32))
     }
 
-    /// Create an LZ77 match entry with pre-computed distance
+    /// Create an LZ77 match entry with pre-computed distance.
+    /// Distance must be in `1..0x7FFE` (0x7FFE/0x7FFF are reserved sentinels);
+    /// callers with larger distances must use `PackedEntry::slow_path`.
     #[inline(always)]
     pub const fn lz77(bits: u8, length_minus_3: u8, distance: u16) -> Self {
-        // Distance is limited to 15 bits (max 32767), but deflate max is 32768
-        // We use slow path for distance > 32767
+        debug_assert!(distance > 0 && distance < 0x7FFE);
+        if distance == 0 || distance >= 0x7FFE {
+            return Self::slow_path(bits, length_minus_3);
+        }
         let dist_val = (distance as u32) << DIST_SHIFT;
         Self(dist_val | ((length_minus_3 as u32) << SYMBOL_SHIFT) | (bits as u32))
     }
@@ -233,6 +237,16 @@ fn build_huffman_codes(lens: &[u8]) -> io::Result<(Vec<u16>, Vec<u8>)> {
     for &len in lens {
         if len > 0 {
             bl_count[len as usize] += 1;
+        }
+    }
+    let mut left: i32 = 1;
+    for &cnt in &bl_count[1..=max_code_len] {
+        left = (left << 1) - cnt as i32;
+        if left < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Over-subscribed Huffman code",
+            ));
         }
     }
 

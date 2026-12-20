@@ -1644,6 +1644,28 @@ mod parallel_flush {
         }
     }
 
+    impl Drop for Dispatcher {
+        fn drop(&mut self) {
+            if self.handles.is_empty() {
+                return;
+            }
+            {
+                let mut q = self
+                    .core
+                    .queue
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                q.open = false;
+                self.core.queue_cv.notify_all();
+            }
+            // Wake any workers waiting on the exit-cost chain if an unwind happened mid-chunk.
+            self.core.exited_cv.notify_all();
+            for handle in self.handles.drain(..) {
+                let _ = handle.join();
+            }
+        }
+    }
+
     /// One flush worker: pull jobs FIFO, wait on the chain, run the EXACT
     /// serial `optimize_and_flush` into a private writer, record the
     /// fragment in this job's slot.

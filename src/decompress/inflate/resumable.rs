@@ -22,6 +22,7 @@ use std::io::{Error, ErrorKind, Result};
 use std::sync::atomic::AtomicU64;
 
 use super::consume_first_decode::{build_code_length_table, Bits};
+use super::libdeflate_entry::HUFFDEC_SUBTABLE_POINTER;
 use super::staged_bits::StagedBitInput;
 
 /// FASTLOOP multi-literal hit/miss counters. Inspect via test
@@ -416,12 +417,14 @@ impl<'a> ResumableInflate2<'a> {
     pub fn advance_input(&mut self, n: usize) {
         let cur = self.bits.bit_position() / 8;
         let new_pos = (cur + n).min(self.bits.full_input().len());
-        self.bits.seek_abs_byte(new_pos);
         let input_bits = self.bits.full_input().len() * 8;
+        // Widen `until_bits` BEFORE seeking so `seek_abs_byte` does not clamp
+        // `new_pos` back to the prior member/chunk cap.
         if input_bits > self.encoded_until_bits {
             self.encoded_until_bits = input_bits;
             self.bits.set_until_bits(self.encoded_until_bits);
         }
+        self.bits.seek_abs_byte(new_pos);
     }
 
     /// Reset per-member state for the next gzip member in a multi-member
@@ -730,6 +733,16 @@ impl<'a> ResumableInflate2<'a> {
         self.last_btype = btype;
         match btype {
             0 => {
+                self.bits.align_to_byte();
+                if self.bits.available() < 32 {
+                    self.bits.refill();
+                }
+                if self.bits.available() < 32 {
+                    return Err(Error::new(
+                        ErrorKind::UnexpectedEof,
+                        "Truncated stored block header",
+                    ));
+                }
                 let len = self.bits.read_u16();
                 let nlen = self.bits.read_u16();
                 if len != !nlen {
@@ -755,12 +768,14 @@ impl<'a> ResumableInflate2<'a> {
                 // the built tables on `self`. Vendor `isal.hpp:263-272`
                 // treats `readHeader` as atomic.
                 let header_start = self.bits.bit_position();
-                let tables = parse_dynamic_header(&mut self.bits.inner)?;
+                let res = parse_dynamic_header(&mut self.bits.inner);
                 // Staging caps visible input; verify true header extent on the
-                // full stream so a truncated-window parse cannot slip past cap.
+                // full stream so a header straddling `encoded_until_bits`
+                // surfaces loudly even if the truncated staged view failed to parse.
                 let mut probe = Bits::at_bit_offset(self.bits.full_input(), header_start);
-                parse_dynamic_header(&mut probe)?;
-                if probe.bit_position() > self.encoded_until_bits {
+                if parse_dynamic_header(&mut probe).is_ok()
+                    && probe.bit_position() > self.encoded_until_bits
+                {
                     return Err(Error::new(
                         ErrorKind::InvalidData,
                         format!(
@@ -772,6 +787,7 @@ impl<'a> ResumableInflate2<'a> {
                         ),
                     ));
                 }
+                let tables = res?;
                 // The vendor GzipReader chunk-boundary contract:
                 // parallel-SM chunk boundaries land at block boundaries,
                 // so a dynamic header that straddles `encoded_until_bits`
@@ -882,12 +898,13 @@ pub fn resume_decode_stored_resumable(
     let data_start_byte = state.bits.bit_position() / 8;
     let copy_n = (bytes_remaining as usize).min(output.len() - out_pos);
     let full = state.bits.full_input();
-    if data_start_byte + copy_n > full.len() {
+    let cap_bytes = state.encoded_until_bits.div_ceil(8).min(full.len());
+    if data_start_byte + copy_n > cap_bytes {
         return Err(Error::new(
             ErrorKind::UnexpectedEof,
             format!(
                 "Truncated stored block: need {copy_n} bytes from offset {data_start_byte}, have {}",
-                full.len().saturating_sub(data_start_byte)
+                cap_bytes.saturating_sub(data_start_byte)
             ),
         ));
     }
@@ -1038,31 +1055,38 @@ fn decode_huffman_body_resumable(
 
     #[inline(always)]
     fn bit_position_of(bitsleft: u32, in_pos: usize) -> usize {
-        let unread = (bitsleft as u8).min(64) as usize;
+        let b = bitsleft as u8;
+        // Underflow (`b > 64`) means we consumed past available bits; treat as
+        // 0 unread bits rather than clamping to 64 (which would rewind 8 bytes).
+        let unread = if b > 64 { 0 } else { b as usize };
         in_pos.saturating_mul(8).saturating_sub(unread)
     }
 
     macro_rules! refill_local {
         () => {{
             let mut bits_u8 = bitsleft as u8;
-            if bits_u8 > 64 {
-                bitbuf = 0;
-                bits_u8 = 0;
-            }
-            if in_pos + 8 <= in_data_len {
-                let word = unsafe { (in_data_ptr.add(in_pos) as *const u64).read_unaligned() };
-                let word = u64::from_le(word);
-                bitbuf |= word << bits_u8;
-                in_pos += (7 - ((bits_u8 >> 3) & 7)) as usize;
-                bitsleft = (bits_u8 as u32) | 56;
+            if bits_u8 == 64 {
+                // Already full; do not shift by 64 or advance in_pos.
             } else {
-                let mut b = bits_u8;
-                while b <= 56 && in_pos < in_data_len {
-                    bitbuf |= (in_data[in_pos] as u64) << b;
-                    in_pos += 1;
-                    b = b.wrapping_add(8);
+                if bits_u8 > 64 {
+                    bitbuf = 0;
+                    bits_u8 = 0;
                 }
-                bitsleft = b as u32;
+                if in_pos + 8 <= in_data_len {
+                    let word = unsafe { (in_data_ptr.add(in_pos) as *const u64).read_unaligned() };
+                    let word = u64::from_le(word);
+                    bitbuf |= word << bits_u8;
+                    in_pos += (7 - ((bits_u8 >> 3) & 7)) as usize;
+                    bitsleft = (bits_u8 as u32) | 56;
+                } else {
+                    let mut b = bits_u8;
+                    while b <= 56 && in_pos < in_data_len {
+                        bitbuf |= (in_data[in_pos] as u64) << b;
+                        in_pos += 1;
+                        b = b.wrapping_add(8);
+                    }
+                    bitsleft = b as u32;
+                }
             }
         }};
     }
@@ -1070,15 +1094,19 @@ fn decode_huffman_body_resumable(
     macro_rules! refill_fast {
         () => {{
             let mut bits_u8 = bitsleft as u8;
-            if bits_u8 > 64 {
-                bitbuf = 0;
-                bits_u8 = 0;
+            if bits_u8 == 64 {
+                // Already full.
+            } else {
+                if bits_u8 > 64 {
+                    bitbuf = 0;
+                    bits_u8 = 0;
+                }
+                let word = unsafe { (in_data_ptr.add(in_pos) as *const u64).read_unaligned() };
+                let word = u64::from_le(word);
+                bitbuf |= word << bits_u8;
+                in_pos += (7 - ((bits_u8 >> 3) & 7)) as usize;
+                bitsleft = (bits_u8 as u32) | 56;
             }
-            let word = unsafe { (in_data_ptr.add(in_pos) as *const u64).read_unaligned() };
-            let word = u64::from_le(word);
-            bitbuf |= word << bits_u8;
-            in_pos += (7 - ((bits_u8 >> 3) & 7)) as usize;
-            bitsleft = (bits_u8 as u32) | 56;
         }};
     }
 
@@ -1206,7 +1234,7 @@ fn decode_huffman_body_resumable(
                 // 4-cap with 6 conditional-refill carry paths adds
                 // i-cache pressure + branch-pred state. Simpler 2-cap +
                 // unconditional refill matches vendor's shape.
-                if (bitsleft as u8) >= REFILL_THRESHOLD {
+                if (bitsleft as u8) >= REFILL_THRESHOLD && (bitsleft as u8) <= 64 {
                     let e1 = litlen.lookup(bitbuf);
                     let r1 = e1.raw();
                     if (r1 as i32) < 0 && out_pos < output_len {
@@ -1218,7 +1246,7 @@ fn decode_huffman_body_resumable(
                         }
                         out_pos += 1;
 
-                        if (bitsleft as u8) >= 24 {
+                        if (bitsleft as u8) >= 24 && (bitsleft as u8) <= 64 {
                             let e2 = litlen.lookup(bitbuf);
                             let r2 = e2.raw();
                             if (r2 as i32) < 0 && out_pos < output_len {
@@ -1230,28 +1258,28 @@ fn decode_huffman_body_resumable(
                                 }
                                 out_pos += 1;
                                 // Refill + preload next iter's entry.
-                                if (bitsleft as u8) < REFILL_THRESHOLD {
+                                if (bitsleft as u8) < REFILL_THRESHOLD || (bitsleft as u8) > 64 {
                                     $refill!();
                                 }
                                 entry = litlen.lookup(bitbuf);
                                 continue;
                             }
                             // 3rd-position was non-literal → carry e2.
-                            if (bitsleft as u8) < REFILL_THRESHOLD {
+                            if (bitsleft as u8) < REFILL_THRESHOLD || (bitsleft as u8) > 64 {
                                 $refill!();
                             }
                             entry = e2;
                             continue;
                         }
                         // bitsleft too low for 3rd lookup.
-                        if (bitsleft as u8) < REFILL_THRESHOLD {
+                        if (bitsleft as u8) < REFILL_THRESHOLD || (bitsleft as u8) > 64 {
                             $refill!();
                         }
                         entry = litlen.lookup(bitbuf);
                         continue;
                     }
                     // 2nd was non-literal → carry e1.
-                    if (bitsleft as u8) < REFILL_THRESHOLD {
+                    if (bitsleft as u8) < REFILL_THRESHOLD || (bitsleft as u8) > 64 {
                         $refill!();
                     }
                     entry = e1;
@@ -1259,7 +1287,7 @@ fn decode_huffman_body_resumable(
                 }
 
                 // bitsleft too low even for 2nd lookup.
-                if (bitsleft as u8) < REFILL_THRESHOLD {
+                if (bitsleft as u8) < REFILL_THRESHOLD || (bitsleft as u8) > 64 {
                     $refill!();
                 }
                 entry = litlen.lookup(bitbuf);
@@ -1274,6 +1302,9 @@ fn decode_huffman_body_resumable(
                     state.finish_current_block();
                     return Ok(out_pos);
                 }
+                if (raw & HUFFDEC_SUBTABLE_POINTER) == 0 {
+                    return Err(Error::new(ErrorKind::InvalidData, "Invalid Huffman symbol"));
+                }
                 // SUBTABLE
                 entry = litlen.lookup_subtable_direct(entry, bitbuf);
                 saved_bitbuf = bitbuf;
@@ -1286,7 +1317,7 @@ fn decode_huffman_body_resumable(
                         output_ptr.add(out_pos).write(entry.literal_value());
                     }
                     out_pos += 1;
-                    if (bitsleft as u8) < REFILL_THRESHOLD {
+                    if (bitsleft as u8) < REFILL_THRESHOLD || (bitsleft as u8) > 64 {
                         $refill!();
                     }
                     entry = litlen.lookup(bitbuf);
@@ -1296,6 +1327,12 @@ fn decode_huffman_body_resumable(
                     writeback_bits!();
                     state.finish_current_block();
                     return Ok(out_pos);
+                }
+                if (raw & HUFFDEC_EXCEPTIONAL) != 0 {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "Invalid Huffman symbol in subtable",
+                    ));
                 }
                 // Fall through to LENGTH path.
             }
@@ -1354,7 +1391,7 @@ fn decode_huffman_body_resumable(
             }
 
             // Refill + preload next entry.
-            if (bitsleft as u8) < REFILL_THRESHOLD {
+            if (bitsleft as u8) < REFILL_THRESHOLD || (bitsleft as u8) > 64 {
                 $refill!();
             }
             entry = litlen.lookup(bitbuf);
@@ -1508,9 +1545,14 @@ pub fn parse_dynamic_header_with_lens(
                 }
                 let repeat = 3 + (bits.peek() & 0x3) as usize;
                 bits.consume(2);
+                if i + repeat > total_lengths {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "Dynamic header: repeat-prev extends past HLIT + HDIST",
+                    ));
+                }
                 let val = all_lengths[i - 1];
-                let take = repeat.min(total_lengths - i);
-                for _ in 0..take {
+                for _ in 0..repeat {
                     all_lengths[i] = val;
                     i += 1;
                 }
@@ -1518,8 +1560,13 @@ pub fn parse_dynamic_header_with_lens(
             17 => {
                 let repeat = 3 + (bits.peek() & 0x7) as usize;
                 bits.consume(3);
-                let take = repeat.min(total_lengths - i);
-                for _ in 0..take {
+                if i + repeat > total_lengths {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "Dynamic header: zero-repeat extends past HLIT + HDIST",
+                    ));
+                }
+                for _ in 0..repeat {
                     all_lengths[i] = 0;
                     i += 1;
                 }
@@ -1527,8 +1574,13 @@ pub fn parse_dynamic_header_with_lens(
             18 => {
                 let repeat = 11 + (bits.peek() & 0x7F) as usize;
                 bits.consume(7);
-                let take = repeat.min(total_lengths - i);
-                for _ in 0..take {
+                if i + repeat > total_lengths {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "Dynamic header: long zero-repeat extends past HLIT + HDIST",
+                    ));
+                }
+                for _ in 0..repeat {
                     all_lengths[i] = 0;
                     i += 1;
                 }

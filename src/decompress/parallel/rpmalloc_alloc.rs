@@ -420,7 +420,10 @@ mod arena {
             } else {
                 SLAB_GRANULARITY
             };
-            let bs = layout.size().div_ceil(gran) * gran;
+            let bs = layout
+                .size()
+                .checked_next_multiple_of(gran)
+                .ok_or(AllocError)?;
             let align = layout.align().max(16);
             SLAB_EVER_ENGAGED.store(true, std::sync::atomic::Ordering::Release);
             // Tiny thin-T1 per-decode scope: back this huge block with the
@@ -667,9 +670,16 @@ mod arena {
             old_layout: Layout,
             new_layout: Layout,
         ) -> Result<NonNull<[u8]>, AllocError> {
-            // Keep the larger resident slab block; just report the new len.
-            if self.live_block(ptr).is_some() {
-                return Ok(NonNull::slice_from_raw_parts(ptr, new_layout.size()));
+            if new_layout.size() == 0 {
+                unsafe { self.deallocate(ptr, old_layout) };
+                return Ok(NonNull::slice_from_raw_parts(NonNull::dangling(), 0));
+            }
+            // Keep the larger resident slab block only when its alignment
+            // satisfies `new_layout`.
+            if let Some((_, a)) = self.live_block(ptr) {
+                if a >= new_layout.align() {
+                    return Ok(NonNull::slice_from_raw_parts(ptr, new_layout.size()));
+                }
             }
             let new = self.allocate(new_layout)?;
             unsafe {

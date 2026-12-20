@@ -166,7 +166,7 @@ pub(crate) fn deflate_flush_block(
                 unsafe {
                     core::ptr::copy_nonoverlapping(
                         bitbuf.to_le_bytes().as_ptr(),
-                        os.buf.as_mut_ptr().add(out_next),
+                        os.buf.as_mut_ptr().add(out_next) as *mut u8,
                         WORDBYTES,
                     );
                 }
@@ -182,7 +182,9 @@ pub(crate) fn deflate_flush_block(
                     debug_assert!(out_next < os_end);
                     // Guarded by the `debug_assert` above and by
                     // `deflate_flush_block`'s up-front space check.
-                    unsafe { *os.buf.get_unchecked_mut(out_next) = bitbuf as u8 };
+                    unsafe {
+                        os.buf.get_unchecked_mut(out_next).write(bitbuf as u8);
+                    }
                     out_next += 1;
                     bitcount -= 8;
                     bitbuf >>= 8;
@@ -354,12 +356,15 @@ pub(crate) fn deflate_flush_block(
             // The `debug_assert!` above is the C's already-checked space guarantee;
             // every write below is inside it, so the checks are dead code.
             unsafe {
-                *os.buf.get_unchecked_mut(out_next) =
-                    ((bfinal as BitbufT) << bitcount | bitbuf) as u8;
+                os.buf
+                    .get_unchecked_mut(out_next)
+                    .write(((bfinal as BitbufT) << bitcount | bitbuf) as u8);
             }
             out_next += 1;
             if bitcount > 5 {
-                unsafe { *os.buf.get_unchecked_mut(out_next) = 0 };
+                unsafe {
+                    os.buf.get_unchecked_mut(out_next).write(0);
+                }
                 out_next += 1;
             }
             bitbuf = 0;
@@ -368,22 +373,28 @@ pub(crate) fn deflate_flush_block(
             crate::anatomy_count!(blocks_emitted_stored);
             // Output LEN and NLEN, then the data itself.
             unsafe {
-                os.buf
-                    .get_unchecked_mut(out_next..out_next + 2)
-                    .copy_from_slice(&(len as u16).to_le_bytes());
+                core::ptr::copy_nonoverlapping(
+                    (len as u16).to_le_bytes().as_ptr(),
+                    os.buf.as_mut_ptr().add(out_next) as *mut u8,
+                    2,
+                );
             }
             out_next += 2;
             unsafe {
-                os.buf
-                    .get_unchecked_mut(out_next..out_next + 2)
-                    .copy_from_slice(&(!(len as u16)).to_le_bytes());
+                core::ptr::copy_nonoverlapping(
+                    (!(len as u16)).to_le_bytes().as_ptr(),
+                    os.buf.as_mut_ptr().add(out_next) as *mut u8,
+                    2,
+                );
             }
             out_next += 2;
             debug_assert!(in_next + len <= block_begin.len());
             unsafe {
-                os.buf
-                    .get_unchecked_mut(out_next..out_next + len)
-                    .copy_from_slice(block_begin.get_unchecked(in_next..in_next + len));
+                core::ptr::copy_nonoverlapping(
+                    block_begin.as_ptr().add(in_next),
+                    os.buf.as_mut_ptr().add(out_next) as *mut u8,
+                    len,
+                );
             }
             out_next += len;
             in_next += len;
@@ -727,7 +738,7 @@ mod tests {
         // Flush the trailing partial byte, as `deflate_finish_block` would.
         let mut n = os.next;
         if os.bitcount > 0 {
-            os.buf[n] = os.bitbuf as u8;
+            os.buf[n].write(os.bitbuf as u8);
             n += 1;
         }
         buf.truncate(n);
@@ -961,7 +972,7 @@ mod tests {
 
         let mut n = os.next;
         if os.bitcount > 0 {
-            os.buf[n] = os.bitbuf as u8;
+            os.buf[n].write(os.bitbuf as u8);
             n += 1;
         }
         buf.truncate(n);

@@ -140,28 +140,30 @@ pub(crate) fn parse_gzip_header_size(data: &[u8]) -> Option<usize> {
         return None;
     }
     let flags = data[3];
-    let mut pos = 10;
+    let mut pos = 10usize;
     if flags & 0x04 != 0 {
         if pos + 2 > data.len() {
             return None;
         }
         let xlen = u16::from_le_bytes([data[pos], data[pos + 1]]) as usize;
-        pos += 2 + xlen;
+        pos = pos.checked_add(2)?.checked_add(xlen)?;
+        if pos > data.len() {
+            return None;
+        }
     }
     if flags & 0x08 != 0 {
-        while pos < data.len() && data[pos] != 0 {
-            pos += 1;
-        }
-        pos += 1;
+        let nul = data[pos..].iter().position(|&b| b == 0)?;
+        pos += nul + 1;
     }
     if flags & 0x10 != 0 {
-        while pos < data.len() && data[pos] != 0 {
-            pos += 1;
-        }
-        pos += 1;
+        let nul = data[pos..].iter().position(|&b| b == 0)?;
+        pos += nul + 1;
     }
     if flags & 0x02 != 0 {
-        pos += 2;
+        pos = pos.checked_add(2)?;
+        if pos > data.len() {
+            return None;
+        }
     }
     Some(pos)
 }

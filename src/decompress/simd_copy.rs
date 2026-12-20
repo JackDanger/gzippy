@@ -188,9 +188,13 @@ mod neon {
             copy_16(src.add(i), dst.add(i));
             i += 16;
         }
-        // Handle remainder with final potentially-overlapping copy
+        // Handle remainder safely (avoid underflowing `len - 16` when `len < 16`).
         if i < len {
-            copy_16(src.add(len - 16), dst.add(len - 16));
+            if len >= 16 {
+                copy_16(src.add(len - 16), dst.add(len - 16));
+            } else {
+                std::ptr::copy_nonoverlapping(src.add(i), dst.add(i), len - i);
+            }
         }
     }
 }
@@ -222,19 +226,25 @@ mod portable {
 /// It handles all distance/length combinations optimally.
 #[inline(always)]
 pub fn lz77_copy_fast(output: &mut Vec<u8>, distance: usize, length: usize) {
+    if length == 0 {
+        return;
+    }
+    let out_pos = output.len();
+    assert!(
+        distance > 0 && distance <= out_pos,
+        "lz77_copy_fast: invalid distance {distance} at out_pos {out_pos}"
+    );
     // Reserve space
     output.reserve(length);
-    let out_pos = output.len();
 
     unsafe {
-        output.set_len(out_pos + length);
         let ptr = output.as_mut_ptr();
         let dst = ptr.add(out_pos);
         let src = ptr.add(out_pos - distance);
 
         if distance >= 32 {
             // Non-overlapping or large distance: use SIMD copy
-            copy_large(src, dst, length);
+            copy_large(src, dst, distance, length);
         } else if distance == 1 {
             // RLE: single byte repeat (very common)
             fill_rle(dst, *src, length);
@@ -245,20 +255,24 @@ pub fn lz77_copy_fast(output: &mut Vec<u8>, distance: usize, length: usize) {
             // Medium distance (8-31): overlapping SIMD
             copy_overlapping(src, dst, distance, length);
         }
+        output.set_len(out_pos + length);
     }
 }
 
 /// Copy for large distances (>= 32, non-overlapping or large overlap)
 #[inline(always)]
-unsafe fn copy_large(mut src: *const u8, mut dst: *mut u8, mut length: usize) {
+unsafe fn copy_large(mut src: *const u8, mut dst: *mut u8, distance: usize, mut length: usize) {
     #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
     {
-        // Use 64-byte copies for large transfers
-        while length >= 64 {
-            avx2::copy_64(src, dst);
-            src = src.add(64);
-            dst = dst.add(64);
-            length -= 64;
+        // `copy_64` loads both `[src]` and `[src+32]` before storing `[dst]`,
+        // so it is only valid when `distance >= 64`.
+        if distance >= 64 {
+            while length >= 64 {
+                avx2::copy_64(src, dst);
+                src = src.add(64);
+                dst = dst.add(64);
+                length -= 64;
+            }
         }
 
         while length >= 32 {
@@ -268,6 +282,7 @@ unsafe fn copy_large(mut src: *const u8, mut dst: *mut u8, mut length: usize) {
             length -= 32;
         }
     }
+    let _ = distance;
 
     #[cfg(all(target_arch = "x86_64", not(target_feature = "avx2")))]
     {

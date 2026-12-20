@@ -87,14 +87,30 @@ impl TwoLevelTable {
     pub fn build(lens: &[u8]) -> io::Result<Self> {
         let mut table = Self::new();
 
-        // Count codes of each length
+        // Count codes of each length and validate Kraft inequality
         let mut bl_count = [0u32; MAX_CODE_LEN + 1];
         let mut max_len = 0u32;
 
         for &len in lens {
-            if len > 0 && (len as usize) <= MAX_CODE_LEN {
+            if (len as usize) > MAX_CODE_LEN {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Huffman code length exceeds 15",
+                ));
+            }
+            if len > 0 {
                 bl_count[len as usize] += 1;
                 max_len = max_len.max(len as u32);
+            }
+        }
+        let mut left: i32 = 1;
+        for &cnt in &bl_count[1..=MAX_CODE_LEN] {
+            left = (left << 1) - cnt as i32;
+            if left < 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Over-subscribed Huffman code",
+                ));
             }
         }
 
@@ -459,6 +475,9 @@ impl<'a> TurboBits<'a> {
     #[inline(always)]
     pub fn refill_branchless(&mut self) {
         let bits_u8 = self.bits as u8;
+        if bits_u8 >= 56 {
+            return;
+        }
 
         if self.pos + 8 <= self.data.len() {
             // Load 8 bytes unconditionally from current position
@@ -572,13 +591,13 @@ pub fn decode_lz77(
     output: &mut Vec<u8>,
 ) -> io::Result<()> {
     // Decode length
-    let len_idx = (len_symbol - 257) as usize;
-    if len_idx >= 29 {
+    if !(257..=285).contains(&len_symbol) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "Invalid length code",
         ));
     }
+    let len_idx = (len_symbol - 257) as usize;
 
     if bits.bits < 16 {
         bits.refill();
@@ -588,7 +607,10 @@ pub fn decode_lz77(
     let extra_bits = LEN_EXTRA_BITS[len_idx] as u32;
     let length = base_len + bits.read(extra_bits) as usize;
 
-    // Decode distance
+    // Decode distance (refill so full 15-bit distance code is available)
+    if bits.bits < 16 {
+        bits.refill();
+    }
     let (dist_sym, dist_len) = dist_table.decode(bits.buffer());
     if dist_len == 0 || dist_sym >= 30 {
         return Err(io::Error::new(

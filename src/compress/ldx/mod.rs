@@ -254,24 +254,20 @@ pub fn compress_into(level: u32, input: &[u8], out: &mut Vec<u8>) -> bool {
     let Some(mut c) = compress::LdxCompressor::new(level) else {
         return false;
     };
-    let bound = input.len() + input.len().div_ceil(65535) * 5 + 64;
+    // Worst-case stored-block framing: ldx's block splitter can emit a stored
+    // block as frequently as every MIN_BLOCK_LENGTH (5,000 bytes), each adding
+    // 5 bytes of header overhead. Budget 5 bytes per 5,000 bytes + slack.
+    let bound = input.len() + input.len().div_ceil(5000) * 5 + 64;
     let start = out.len();
     out.reserve(bound);
     let n = {
         let spare = out.spare_capacity_mut();
-        // SAFETY: `spare` is `[MaybeUninit<u8>]` with at least `bound` elements.
-        // `compress` writes only within the slice it is given and returns how
-        // many bytes it wrote; we commit exactly that many below. Writing
-        // uninitialised bytes through a `&mut [u8]` view is sound here because
-        // the compressor never READS the buffer before writing it — it is a
-        // pure output sink (the C takes a raw `void *out` for the same reason).
-        let buf = unsafe { core::slice::from_raw_parts_mut(spare.as_mut_ptr() as *mut u8, bound) };
-        c.compress(input, input.len(), buf)
+        c.compress_uninit(input, input.len(), &mut spare[..bound])
     };
     if n == 0 {
         return false;
     }
-    // SAFETY: `compress` reported writing `n` bytes into the reserved region.
+    // SAFETY: `compress_uninit` initialized exactly `n` bytes in `spare[..bound]`.
     unsafe { out.set_len(start + n) };
     true
 }

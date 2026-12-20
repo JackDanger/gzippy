@@ -61,8 +61,9 @@ pub(crate) struct DeflateOutputBitstream<'a> {
     /// C: `u8 *next` — index in `buf` at which the next byte should be written.
     pub(crate) next: usize,
 
-    /// The output buffer. C: `next` and `end` point into this; `end` is `buf.len()`.
-    pub(crate) buf: &'a mut [u8],
+    /// The output buffer (possibly uninitialized). C: `next` and `end` point
+    /// into this; `end` is `buf.len()`.
+    pub(crate) buf: &'a mut [core::mem::MaybeUninit<u8>],
 
     /// True if the output buffer ran out of space.
     pub(crate) overflow: bool,
@@ -70,6 +71,18 @@ pub(crate) struct DeflateOutputBitstream<'a> {
 
 impl<'a> DeflateOutputBitstream<'a> {
     pub(crate) fn new(buf: &'a mut [u8]) -> Self {
+        // SAFETY: `&mut [u8]` has identical layout to `&mut [MaybeUninit<u8>]`,
+        // and we only ever write initialized bytes into `buf`.
+        let uninit = unsafe {
+            core::slice::from_raw_parts_mut(
+                buf.as_mut_ptr() as *mut core::mem::MaybeUninit<u8>,
+                buf.len(),
+            )
+        };
+        Self::new_uninit(uninit)
+    }
+
+    pub(crate) fn new_uninit(buf: &'a mut [core::mem::MaybeUninit<u8>]) -> Self {
         Self {
             bitbuf: 0,
             bitcount: 0,

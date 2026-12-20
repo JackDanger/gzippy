@@ -28,10 +28,12 @@ fn unlikely(b: bool) -> bool {
     b
 }
 
-// Thread-local cache for built Huffman tables
-// Avoids rebuilding the same table when fingerprint matches
+// Thread-local cache for built Huffman tables (bounded & collision-checked).
+const MAX_TABLE_CACHE_ENTRIES: usize = 64;
+type TableCacheEntry = (Vec<u8>, Vec<u8>, LitLenTable, DistTable);
+
 thread_local! {
-    static TABLE_CACHE: RefCell<HashMap<TableFingerprint, (LitLenTable, DistTable)>> =
+    static TABLE_CACHE: RefCell<HashMap<TableFingerprint, TableCacheEntry>> =
         RefCell::new(HashMap::new());
     static CACHE_STATS: RefCell<(usize, usize)> = const { RefCell::new((0, 0)) }; // (hits, misses)
     static SPEC_CACHE: RefCell<crate::decompress::inflate::specialized_decode::SpecializedCache> =
@@ -236,16 +238,23 @@ impl<'a> Bits<'a> {
 
     /// Absolute bit position of the next bit to consume.
     pub fn bit_position(&self) -> usize {
-        let unread = (self.bitsleft as u8).min(64) as usize;
+        let b = self.bitsleft as u8;
+        // Underflow (`b > 64`) means we consumed past available bits; treat as
+        // 0 unread bits instead of clamping to 64 (which would rewind 8 bytes).
+        let unread = if b > 64 { 0 } else { b as usize };
         self.pos.saturating_mul(8).saturating_sub(unread)
     }
 
     /// Branchless refill matching libdeflate
-    /// CRITICAL: Handles underflow where bitsleft has wrapped to > 64
+    /// CRITICAL: Handles underflow where bitsleft has wrapped to > 64, and
+    /// safely treats `bitsleft == 64` as already full (avoiding `word << 64`).
     #[inline(always)]
     pub fn refill(&mut self) {
         // Detect and handle underflow (bitsleft > 64 means we consumed more than available)
         let bits_u8 = self.bitsleft as u8;
+        if bits_u8 == 64 {
+            return;
+        }
         let bits_u8 = if bits_u8 > 64 {
             self.bitbuf = 0;
             0
@@ -897,7 +906,7 @@ fn decode_huffman_libdeflate_style(
             continue;
         }
 
-        // Not a literal - check EXCEPTIONAL (subtable or EOB)
+        // Not a literal - check EXCEPTIONAL (subtable, EOB, or invalid symbol)
         if (entry & 0x8000) != 0 {
             if (entry & 0x2000) != 0 {
                 // HUFFDEC_END_OF_BLOCK
@@ -905,6 +914,9 @@ fn decode_huffman_libdeflate_style(
                 bits.bitsleft = bitsleft;
                 bits.pos = in_pos;
                 return Ok(out_pos);
+            }
+            if (entry & 0x4000) == 0 {
+                return Err(Error::new(ErrorKind::InvalidData, "Invalid Huffman symbol"));
             }
 
             // Subtable lookup
@@ -933,6 +945,12 @@ fn decode_huffman_libdeflate_style(
                 bits.bitsleft = bitsleft;
                 bits.pos = in_pos;
                 return Ok(out_pos);
+            }
+            if (entry & 0x8000) != 0 {
+                return Err(Error::new(
+                    ErrorKind::InvalidData,
+                    "Invalid Huffman symbol in subtable",
+                ));
             }
 
             // Length from subtable - BMI2 BZHI pattern
@@ -1201,6 +1219,9 @@ pub(crate) fn decode_clean_careful_flat(
 
         if entry.is_end_of_block() {
             return FlatCarefulExit::EndOfBlock(out_pos);
+        }
+        if entry.is_exceptional() {
+            return FlatCarefulExit::InvalidDistance(out_pos);
         }
 
         // LENGTH code — decode from saved_bitbuf, then DISTANCE.
@@ -1687,11 +1708,15 @@ pub(crate) fn decode_huffman_fastloop_bounded_pipelined(
             // exceptional / length-match handling below.
         }
 
-        // ── EXCEPTIONAL: subtable pointer or end-of-block (template 442-483) ──
+        // ── EXCEPTIONAL: subtable pointer, end-of-block, or invalid symbol (template 442-483) ──
         if (entry & 0x8000) != 0 {
             if (entry & 0x2000) != 0 {
                 writeback_stopped!();
                 return FlatFastloopExit::EndOfBlock(out_pos);
+            }
+            if (entry & 0x4000) == 0 {
+                writeback_stopped!();
+                return FlatFastloopExit::InvalidDistance(out_pos);
             }
             let subtable_start = (entry >> 16) as usize;
             let subtable_bits = ((entry >> 8) & 0x3F) as u64;
@@ -1709,6 +1734,10 @@ pub(crate) fn decode_huffman_fastloop_bounded_pipelined(
             if (entry & 0x2000) != 0 {
                 writeback_stopped!();
                 return FlatFastloopExit::EndOfBlock(out_pos);
+            }
+            if (entry & 0x8000) != 0 {
+                writeback_stopped!();
+                return FlatFastloopExit::InvalidDistance(out_pos);
             }
             // Subtable length.
             let length = (entry >> 16)
@@ -1842,48 +1871,69 @@ fn decode_huffman_cf(
 
         // Step 3: Check if LITERAL (bit 31 set = negative as i32)
         if (entry.raw() as i32) < 0 {
-            // LITERAL PATH - Unrolled 5 literals, strategic refills
+            // LITERAL PATH - Unrolled with bit-availability guards so we never
+            // underflow `bitbuf` across consecutive 11/12-bit literal lookups.
             let out_ptr = output.as_mut_ptr();
 
             // Literal 1
             let lit1 = entry.literal_value();
-            entry = litlen.lookup(bits.peek());
             unsafe {
                 *out_ptr.add(out_pos) = lit1;
             }
             out_pos += 1;
 
+            let avail = bits.bitsleft as u8;
+            if !(24..=64).contains(&avail) {
+                bits.refill();
+            }
+            entry = litlen.lookup(bits.peek());
+
             // Literal 2
             if (entry.raw() as i32) < 0 {
                 bits.consume_entry(entry.raw());
                 let lit2 = entry.literal_value();
-                entry = litlen.lookup(bits.peek());
                 unsafe {
                     *out_ptr.add(out_pos) = lit2;
                 }
                 out_pos += 1;
 
+                let avail = bits.bitsleft as u8;
+                if !(24..=64).contains(&avail) {
+                    bits.refill();
+                }
+                entry = litlen.lookup(bits.peek());
+
                 // Literal 3
                 if (entry.raw() as i32) < 0 {
                     bits.consume_entry(entry.raw());
                     let lit3 = entry.literal_value();
-                    entry = litlen.lookup(bits.peek());
                     unsafe {
                         *out_ptr.add(out_pos) = lit3;
                     }
                     out_pos += 1;
 
+                    let avail = bits.bitsleft as u8;
+                    if !(24..=64).contains(&avail) {
+                        bits.refill();
+                    }
+                    entry = litlen.lookup(bits.peek());
+
                     // Literal 4
                     if (entry.raw() as i32) < 0 {
                         bits.consume_entry(entry.raw());
                         let lit4 = entry.literal_value();
-                        entry = litlen.lookup(bits.peek());
                         unsafe {
                             *out_ptr.add(out_pos) = lit4;
                         }
                         out_pos += 1;
 
-                        // Literal 5 - always refill after 5 literals (~45 bits consumed)
+                        let avail = bits.bitsleft as u8;
+                        if !(24..=64).contains(&avail) {
+                            bits.refill();
+                        }
+                        entry = litlen.lookup(bits.peek());
+
+                        // Literal 5
                         if (entry.raw() as i32) < 0 {
                             bits.consume_entry(entry.raw());
                             let lit5 = entry.literal_value();
@@ -1896,27 +1946,32 @@ fn decode_huffman_cf(
                             continue;
                         }
                     }
-                    // Conditional refill only when low (libdeflate pattern)
-                    if bits.available() < 32 {
+                    let avail = bits.bitsleft as u8;
+                    if !(32..=64).contains(&avail) {
                         bits.refill();
                     }
                     continue;
                 }
-                if bits.available() < 32 {
+                let avail = bits.bitsleft as u8;
+                if !(32..=64).contains(&avail) {
                     bits.refill();
                 }
                 continue;
             }
-            if bits.available() < 32 {
+            let avail = bits.bitsleft as u8;
+            if !(32..=64).contains(&avail) {
                 bits.refill();
             }
             continue;
         }
 
-        // Step 4: Check for EXCEPTIONAL (subtable or EOB)
+        // Step 4: Check for EXCEPTIONAL (subtable, EOB, or invalid symbol)
         if entry.is_exceptional() {
             if entry.is_end_of_block() {
                 return Ok(out_pos);
+            }
+            if !entry.is_subtable_ptr() {
+                return Err(Error::new(ErrorKind::InvalidData, "Invalid Huffman symbol"));
             }
 
             // Subtable needed - resolve it
@@ -1942,6 +1997,12 @@ fn decode_huffman_cf(
             }
             if entry.is_end_of_block() {
                 return Ok(out_pos);
+            }
+            if entry.is_exceptional() {
+                return Err(Error::new(
+                    ErrorKind::InvalidData,
+                    "Invalid Huffman symbol in subtable",
+                ));
             }
 
             // Length from subtable - decode it here, don't fall through
@@ -2105,18 +2166,20 @@ fn decode_huffman_cf(
 fn decode_stored(bits: &mut Bits, output: &mut [u8], mut out_pos: usize) -> Result<usize> {
     bits.align_to_byte();
 
+    if bits.available() < 32 {
+        bits.refill();
+    }
+    if bits.available() < 32 {
+        return Err(Error::new(
+            ErrorKind::UnexpectedEof,
+            "Truncated stored block header",
+        ));
+    }
+
     let len = bits.read_u16();
     let nlen = bits.read_u16();
 
     if len != !nlen {
-        // Past the final block, trailing zero bytes can look like len=nlen=0.
-        if len == 0 && nlen == 0 && bits.pos >= bits.data.len().saturating_sub(2) {
-            return Ok(out_pos);
-        }
-        // Gated: in the parallel-SM speculative path this fires routinely on
-        // partition-stride seed offsets that aren't real block boundaries (the
-        // bulk LUT declines and ResumableInflate2 re-syncs — byte-exact). It is
-        // a normal speculation re-sync, not an error worth spamming to stderr.
         if std::env::var_os("GZIPPY_DEBUG").is_some() {
             eprintln!(
                 "Invalid stored block: len={:#x}, nlen={:#x}, !nlen={:#x}, pos={}, out_pos={}, bit_pos={}",
@@ -2285,6 +2348,12 @@ pub fn parse_dynamic_header(bits: &mut Bits) -> Result<(Vec<u8>, Vec<u8>)> {
         let entry = cl_table[(bits.peek() & 0x7F) as usize];
         let symbol = (entry >> 8) as u8;
         let len = (entry & 0xFF) as u8;
+        if len == 0 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "Dynamic header: undefined code-length code",
+            ));
+        }
         bits.consume(len as u32);
 
         match symbol {
@@ -2298,11 +2367,14 @@ pub fn parse_dynamic_header(bits: &mut Bits) -> Result<(Vec<u8>, Vec<u8>)> {
                 }
                 let repeat = 3 + (bits.peek() & 0x3) as usize;
                 bits.consume(2);
+                if i + repeat > hlit + hdist {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "Dynamic header: repeat extends past HLIT + HDIST",
+                    ));
+                }
                 let val = all_lengths[i - 1];
                 for _ in 0..repeat {
-                    if i >= hlit + hdist {
-                        break;
-                    }
                     all_lengths[i] = val;
                     i += 1;
                 }
@@ -2310,10 +2382,13 @@ pub fn parse_dynamic_header(bits: &mut Bits) -> Result<(Vec<u8>, Vec<u8>)> {
             17 => {
                 let repeat = 3 + (bits.peek() & 0x7) as usize;
                 bits.consume(3);
+                if i + repeat > hlit + hdist {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "Dynamic header: zero-repeat extends past HLIT + HDIST",
+                    ));
+                }
                 for _ in 0..repeat {
-                    if i >= hlit + hdist {
-                        break;
-                    }
                     all_lengths[i] = 0;
                     i += 1;
                 }
@@ -2321,10 +2396,13 @@ pub fn parse_dynamic_header(bits: &mut Bits) -> Result<(Vec<u8>, Vec<u8>)> {
             18 => {
                 let repeat = 11 + (bits.peek() & 0x7F) as usize;
                 bits.consume(7);
+                if i + repeat > hlit + hdist {
+                    return Err(Error::new(
+                        ErrorKind::InvalidData,
+                        "Dynamic header: long zero-repeat extends past HLIT + HDIST",
+                    ));
+                }
                 for _ in 0..repeat {
-                    if i >= hlit + hdist {
-                        break;
-                    }
                     all_lengths[i] = 0;
                     i += 1;
                 }
@@ -2382,56 +2460,89 @@ fn decode_dynamic_fallback(
     dist_lengths: &[u8],
     fingerprint: TableFingerprint,
 ) -> Result<usize> {
-    // Try to get cached tables, otherwise build new ones
+    // Try to get cached tables (verifying exact lengths to rule out 64-bit
+    // hash collisions and bounding cache size against OOM DoS).
     #[cfg(feature = "profile")]
     let ((litlen_table, dist_table), build_time) = {
         use std::time::Instant;
-        TABLE_CACHE.with(|cache| {
+        TABLE_CACHE.with(|cache| -> Result<((LitLenTable, DistTable), u64)> {
             let mut cache = cache.borrow_mut();
-            if let Some(tables) = cache.get(&fingerprint) {
-                CACHE_STATS.with(|s| s.borrow_mut().0 += 1); // hit
-                return (tables.clone(), 0u64);
+            if let Some((cached_ll, cached_d, litlen, dist)) = cache.get(&fingerprint) {
+                if cached_ll.as_slice() == litlen_lengths && cached_d.as_slice() == dist_lengths {
+                    CACHE_STATS.with(|s| s.borrow_mut().0 += 1); // hit
+                    return Ok(((litlen.clone(), dist.clone()), 0u64));
+                }
             }
 
             CACHE_STATS.with(|s| s.borrow_mut().1 += 1); // miss
 
             let start = Instant::now();
-            let litlen = LitLenTable::build(litlen_lengths).expect("Invalid litlen table");
-            let dist = DistTable::build(dist_lengths).expect("Invalid dist table");
+            let litlen = LitLenTable::build(litlen_lengths).ok_or_else(|| {
+                Error::new(ErrorKind::InvalidData, "Invalid litlen Huffman table")
+            })?;
+            let dist = DistTable::build(dist_lengths)
+                .ok_or_else(|| Error::new(ErrorKind::InvalidData, "Invalid dist Huffman table"))?;
             let build_nanos = start.elapsed().as_nanos() as u64;
 
-            let tables = (litlen, dist);
-            cache.insert(fingerprint, tables.clone());
-            (tables, build_nanos)
-        })
+            if cache.len() >= MAX_TABLE_CACHE_ENTRIES {
+                cache.clear();
+            }
+            cache.insert(
+                fingerprint,
+                (
+                    litlen_lengths.to_vec(),
+                    dist_lengths.to_vec(),
+                    litlen.clone(),
+                    dist.clone(),
+                ),
+            );
+            Ok(((litlen, dist), build_nanos))
+        })?
     };
 
     #[cfg(not(feature = "profile"))]
     let (litlen_table, dist_table) = {
-        // TEMPORARY: Bypass cache to test if caching causes the bug
         #[cfg(feature = "debug_decode")]
         {
-            let litlen = LitLenTable::build(litlen_lengths).expect("Invalid litlen table");
-            let dist = DistTable::build(dist_lengths).expect("Invalid dist table");
+            let litlen = LitLenTable::build(litlen_lengths).ok_or_else(|| {
+                Error::new(ErrorKind::InvalidData, "Invalid litlen Huffman table")
+            })?;
+            let dist = DistTable::build(dist_lengths)
+                .ok_or_else(|| Error::new(ErrorKind::InvalidData, "Invalid dist Huffman table"))?;
             (litlen, dist)
         }
         #[cfg(not(feature = "debug_decode"))]
-        TABLE_CACHE.with(|cache| {
+        TABLE_CACHE.with(|cache| -> Result<(LitLenTable, DistTable)> {
             let mut cache = cache.borrow_mut();
-            if let Some(tables) = cache.get(&fingerprint) {
-                CACHE_STATS.with(|s| s.borrow_mut().0 += 1); // hit
-                return tables.clone();
+            if let Some((cached_ll, cached_d, litlen, dist)) = cache.get(&fingerprint) {
+                if cached_ll.as_slice() == litlen_lengths && cached_d.as_slice() == dist_lengths {
+                    CACHE_STATS.with(|s| s.borrow_mut().0 += 1); // hit
+                    return Ok((litlen.clone(), dist.clone()));
+                }
             }
 
             CACHE_STATS.with(|s| s.borrow_mut().1 += 1); // miss
 
-            let litlen = LitLenTable::build(litlen_lengths).expect("Invalid litlen table");
-            let dist = DistTable::build(dist_lengths).expect("Invalid dist table");
+            let litlen = LitLenTable::build(litlen_lengths).ok_or_else(|| {
+                Error::new(ErrorKind::InvalidData, "Invalid litlen Huffman table")
+            })?;
+            let dist = DistTable::build(dist_lengths)
+                .ok_or_else(|| Error::new(ErrorKind::InvalidData, "Invalid dist Huffman table"))?;
 
-            let tables = (litlen, dist);
-            cache.insert(fingerprint, tables.clone());
-            tables
-        })
+            if cache.len() >= MAX_TABLE_CACHE_ENTRIES {
+                cache.clear();
+            }
+            cache.insert(
+                fingerprint,
+                (
+                    litlen_lengths.to_vec(),
+                    dist_lengths.to_vec(),
+                    litlen.clone(),
+                    dist.clone(),
+                ),
+            );
+            Ok((litlen, dist))
+        })?
     };
 
     // Record table build time (only with profile feature)
@@ -2756,10 +2867,40 @@ pub(crate) fn build_code_length_table(lengths: &[u8; 19]) -> Result<[u16; 128]> 
     let mut table = [0u16; 128];
 
     let mut count = [0u16; 8];
+    let mut total_syms = 0u32;
     for &len in lengths.iter() {
-        if len > 0 && len <= 7 {
-            count[len as usize] += 1;
+        if len > 7 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "Dynamic header: code-length code exceeds 7 bits",
+            ));
         }
+        if len > 0 {
+            count[len as usize] += 1;
+            total_syms += 1;
+        }
+    }
+    if total_syms == 0 {
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            "Dynamic header: empty code-length Huffman tree",
+        ));
+    }
+    let mut left: i32 = 1;
+    for len in 1..=7 {
+        left = (left << 1) - count[len] as i32;
+        if left < 0 {
+            return Err(Error::new(
+                ErrorKind::InvalidData,
+                "Dynamic header: over-subscribed code-length Huffman tree",
+            ));
+        }
+    }
+    if left > 0 && !(total_syms == 1 && count[1] == 1) {
+        return Err(Error::new(
+            ErrorKind::InvalidData,
+            "Dynamic header: incomplete code-length Huffman tree",
+        ));
     }
 
     let mut code = 0u32;
@@ -2921,6 +3062,9 @@ impl<'a> DecodeLane<'a> {
     pub fn refill(&mut self) {
         // Detect and handle underflow (bitsleft > 64 means we consumed more than available)
         let mut bits_u8 = self.bitsleft as u8;
+        if bits_u8 == 64 {
+            return;
+        }
         if bits_u8 > 64 {
             bits_u8 = 0;
             self.bitbuf = 0;

@@ -171,10 +171,20 @@ impl SymbolStats {
         }
 
         for i in 0..ZOPFLI_NUM_LL {
-            self.ll_symbols[i] = ll_bits[i] as f64;
+            if ll_bits[i] > 0 {
+                self.ll_symbols[i] = ll_bits[i] as f64;
+            } else {
+                // Keep a high cost for unused symbols rather than 0.0 bits so
+                // the DP never treats absent codes as free.
+                self.ll_symbols[i] = self.ll_symbols[i].max(15.0);
+            }
         }
         for i in 0..ZOPFLI_NUM_D {
-            self.d_symbols[i] = d_bits[i] as f64;
+            if d_bits[i] > 0 {
+                self.d_symbols[i] = d_bits[i] as f64;
+            } else {
+                self.d_symbols[i] = self.d_symbols[i].max(15.0);
+            }
         }
         self.rebuild_len_cost();
     }
@@ -1014,6 +1024,7 @@ pub fn lz77_optimal<'a>(
     numiterations: i32,
     store: &mut LZ77Store<'a>,
 ) {
+    let numiterations = numiterations.max(1);
     let blocksize = inend - instart;
     let mut length_array = vec![0u32; blocksize + 1];
     let mut costs = vec![0f32; blocksize + 1];

@@ -64,33 +64,21 @@ pub struct BlockMeta {
 /// `decoded.len() == decoded_consumed` debug_assert; it does NOT
 /// drive the bit-walker.
 pub fn walk_block_boundaries(gz: &[u8]) -> std::io::Result<Vec<BlockMeta>> {
-    // Skip gzip header.
+    // Skip gzip header with strict bounds checking.
     if gz.len() < 18 || gz[0] != 0x1f || gz[1] != 0x8b || gz[2] != 0x08 {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
             "not a gzip stream",
         ));
     }
-    let flg = gz[3];
-    let mut header_end = 10;
-    if flg & 0x04 != 0 {
-        let xlen = u16::from_le_bytes([gz[header_end], gz[header_end + 1]]) as usize;
-        header_end += 2 + xlen;
-    }
-    if flg & 0x08 != 0 {
-        while header_end < gz.len() && gz[header_end] != 0 {
-            header_end += 1;
-        }
-        header_end += 1;
-    }
-    if flg & 0x10 != 0 {
-        while header_end < gz.len() && gz[header_end] != 0 {
-            header_end += 1;
-        }
-        header_end += 1;
-    }
-    if flg & 0x02 != 0 {
-        header_end += 2;
+    let header_end = crate::decompress::format::parse_gzip_header_size(gz).ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidData, "truncated gzip header")
+    })?;
+    if header_end + 8 > gz.len() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "truncated gzip stream",
+        ));
     }
     let deflate = &gz[header_end..gz.len() - 8]; // 8-byte trailer (CRC32 + ISIZE)
     let trailer_isize = u32::from_le_bytes([
@@ -114,6 +102,12 @@ pub fn walk_block_boundaries(gz: &[u8]) -> std::io::Result<Vec<BlockMeta>> {
     let mut blocks = Vec::new();
     let mut decoded_consumed = 0usize;
     loop {
+        if (bits.bit_pos / 8) as usize >= deflate.len() {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "truncated deflate stream",
+            ));
+        }
         let start_bit = bits.bit_pos;
         let bfinal = bits.read(1) as u8;
         let btype = bits.read(2) as u8;
@@ -129,10 +123,28 @@ pub fn walk_block_boundaries(gz: &[u8]) -> std::io::Result<Vec<BlockMeta>> {
         };
         match btype {
             0 => {
-                // Stored: byte-align, read LEN/NLEN, skip LEN bytes.
+                // Stored: byte-align, read LEN/NLEN, validate and skip LEN bytes.
                 bits.byte_align();
+                if ((bits.bit_pos / 8) as usize) + 4 > deflate.len() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "truncated stored block header",
+                    ));
+                }
                 let len = bits.read(16) as usize;
-                let _nlen = bits.read(16);
+                let nlen = bits.read(16) as usize;
+                if len != (!nlen & 0xffff) {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "stored block LEN/NLEN mismatch",
+                    ));
+                }
+                if ((bits.bit_pos / 8) as usize) + len > deflate.len() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::UnexpectedEof,
+                        "truncated stored block payload",
+                    ));
+                }
                 bits.bit_pos += (len as u64) * 8;
                 block.decoded_bytes = len as u64;
                 decoded_consumed += len;
@@ -273,7 +285,7 @@ fn decode_block_body_obs(
             out_count += 1;
         } else if sym == 256 {
             return Ok(out_count);
-        } else {
+        } else if sym <= 285 {
             let li = (sym - 257) as usize;
             let length = LENGTH_BASE[li] as usize + bits.read(LENGTH_EXTRA[li]) as usize;
             let (dsym, dlen) = lookup_symbol(bits, &dist_lookup, 15)?;
@@ -288,6 +300,11 @@ fn decode_block_body_obs(
             let distance = DIST_BASE[di] as usize + bits.read(DIST_EXTRA[di]) as usize;
             observe(length as u16, distance as u16);
             out_count += length;
+        } else {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("reserved litlen symbol {sym}"),
+            ));
         }
     }
 }
@@ -502,8 +519,24 @@ fn build_canonical_lookup(code_lengths: &[u8], max_bits: u8) -> std::io::Result<
     let mut entries = vec![(0u16, 0u8); table_size];
     let mut count = [0u16; 16];
     for &len in code_lengths {
-        if len > 0 && len <= 15 {
+        if len > max_bits {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "code length exceeds max_bits",
+            ));
+        }
+        if len > 0 {
             count[len as usize] += 1;
+        }
+    }
+    let mut left: i32 = 1;
+    for &cnt in &count[1..=max_bits as usize] {
+        left = (left << 1) - cnt as i32;
+        if left < 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "over-subscribed Huffman code",
+            ));
         }
     }
     let mut first_code = [0u32; 16];
@@ -1124,26 +1157,11 @@ pub fn fingerprint_gzip_blocks(
         if gz.len() - off < 18 || gz[off] != 0x1f || gz[off + 1] != 0x8b || gz[off + 2] != 0x08 {
             return Err(bad("not a gzip member"));
         }
-        let flg = gz[off + 3];
-        let mut h = off + 10;
-        if flg & 0x04 != 0 {
-            let xlen = u16::from_le_bytes([gz[h], gz[h + 1]]) as usize;
-            h += 2 + xlen;
-        }
-        if flg & 0x08 != 0 {
-            while h < gz.len() && gz[h] != 0 {
-                h += 1;
-            }
-            h += 1;
-        }
-        if flg & 0x10 != 0 {
-            while h < gz.len() && gz[h] != 0 {
-                h += 1;
-            }
-            h += 1;
-        }
-        if flg & 0x02 != 0 {
-            h += 2;
+        let header_size = crate::decompress::format::parse_gzip_header_size(&gz[off..])
+            .ok_or_else(|| bad("truncated gzip header"))?;
+        let h = off + header_size;
+        if h + 8 > gz.len() {
+            return Err(bad("truncated gzip member"));
         }
         let deflate = &gz[h..];
         let mut bits = BitWalker {
@@ -1151,6 +1169,9 @@ pub fn fingerprint_gzip_blocks(
             bit_pos: 0,
         };
         loop {
+            if (bits.bit_pos / 8) as usize >= deflate.len() {
+                return Err(bad("truncated deflate stream"));
+            }
             let start_bit = bits.bit_pos;
             let bfinal = bits.read(1) as u8;
             let btype = bits.read(2) as u8;
@@ -1183,8 +1204,17 @@ pub fn fingerprint_gzip_blocks(
             let decoded = match btype {
                 0 => {
                     bits.byte_align();
+                    if ((bits.bit_pos / 8) as usize) + 4 > deflate.len() {
+                        return Err(bad("truncated stored block header"));
+                    }
                     let len = bits.read(16) as usize;
-                    let _nlen = bits.read(16);
+                    let nlen = bits.read(16) as usize;
+                    if len != (!nlen & 0xffff) {
+                        return Err(bad("stored block LEN/NLEN mismatch"));
+                    }
+                    if ((bits.bit_pos / 8) as usize) + len > deflate.len() {
+                        return Err(bad("truncated stored block payload"));
+                    }
                     let header_end = bits.bit_pos;
                     fp.header_bits += header_end - start_bit;
                     bits.bit_pos += (len as u64) * 8;

@@ -33,6 +33,10 @@ use super::chunk_data::ChunkData;
 
 /// Shared chunk payload — mirror of `std::shared_ptr<ChunkData>`.
 pub struct SharedChunkData {
+    /// Immutable copy of `chunk.encoded_offset_bits` captured at construction
+    /// so callers can check in-flight post-process maps without dereferencing
+    /// `inner` while a worker holds `&mut ChunkData`.
+    encoded_offset_bits: usize,
     inner: UnsafeCell<ChunkData>,
 }
 
@@ -42,9 +46,16 @@ pub type ChunkArc = Arc<SharedChunkData>;
 
 impl SharedChunkData {
     pub fn new(chunk: ChunkData) -> ChunkArc {
+        let encoded_offset_bits = chunk.encoded_offset_bits;
         Arc::new(Self {
+            encoded_offset_bits,
             inner: UnsafeCell::new(chunk),
         })
+    }
+
+    #[inline]
+    pub fn encoded_offset_bits(&self) -> usize {
+        self.encoded_offset_bits
     }
 
     #[inline]

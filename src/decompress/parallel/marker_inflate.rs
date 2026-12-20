@@ -3277,6 +3277,14 @@ impl Block {
                     let (exit, dst1) =
                         unsafe { super::asm_kernel::run_contig(&self.asm, &mut lb, dst0) };
                     let delta = (dst1 as usize) - (dst0 as usize);
+                    if exit == super::asm_kernel::EXIT_BOUNDARY {
+                        // Monotone guard failure — the Rust loop owns the
+                        // tail under its own (looser) guards.
+                        asm_on = false;
+                    }
+                    if (lb.bitsleft as u8) < 48 || (lb.bitsleft as u8) > 64 {
+                        lb.refill();
+                    }
                     if delta != 0 {
                         *pos += delta;
                         emitted += delta;
@@ -3284,11 +3292,6 @@ impl Block {
                         // identical cursor (decode purity + ≤21-bit backing
                         // — contract doc); skipped when nothing changed.
                         pre = self.asm.lut_litlen.decode_prefilled(&lb);
-                    }
-                    if exit == super::asm_kernel::EXIT_BOUNDARY {
-                        // Monotone guard failure — the Rust loop owns the
-                        // tail under its own (looser) guards.
-                        asm_on = false;
                     }
                 }
                 // Out headroom: keep `*pos + FAST_OUT_SLOP` within the reserved

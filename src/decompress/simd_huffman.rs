@@ -143,14 +143,30 @@ impl MultiSymTable {
     pub fn build(lens: &[u8]) -> io::Result<Self> {
         let mut table = vec![MultiSymEntry::default(); MULTI_SYM_SIZE];
 
-        // First, build a simple single-symbol table
+        // First, build a simple single-symbol table and validate Kraft inequality
         let mut bl_count = [0u32; 16];
         let mut max_len = 0u32;
 
         for &len in lens {
-            if len > 0 && len <= 15 {
+            if len > 15 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Huffman code length exceeds 15",
+                ));
+            }
+            if len > 0 {
                 bl_count[len as usize] += 1;
                 max_len = max_len.max(len as u32);
+            }
+        }
+        let mut left: i32 = 1;
+        for &cnt in &bl_count[1..=15] {
+            left = (left << 1) - cnt as i32;
+            if left < 0 {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Over-subscribed Huffman code",
+                ));
             }
         }
 
@@ -311,6 +327,12 @@ pub fn decode_simd_multi_sym(
     // Fast path: decode multiple literals at once
     loop {
         bits.ensure(32);
+        if bits.is_overread() {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "Unexpected end of deflate stream",
+            ));
+        }
 
         let entry = table.lookup(bits.buffer());
 
@@ -392,6 +414,12 @@ pub fn decode_simd_multi_sym(
     // Same logic, just without SIMD intrinsics
     loop {
         bits.ensure(32);
+        if bits.is_overread() {
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "Unexpected end of deflate stream",
+            ));
+        }
 
         let entry = table.lookup(bits.buffer());
 
@@ -506,11 +534,21 @@ impl GatherTable {
     pub fn build(lit_len_lens: &[u8]) -> Option<Self> {
         let mut entries = Box::new([GatherEntry::default(); 1024]);
 
-        // Build canonical codes (simplified)
+        // Build canonical codes and validate Kraft inequality
         let mut bl_count = [0u32; 16];
         for &len in lit_len_lens.iter().take(286) {
+            if len > 15 {
+                return None;
+            }
             if len > 0 {
                 bl_count[len as usize] += 1;
+            }
+        }
+        let mut left: i32 = 1;
+        for &cnt in &bl_count[1..=15] {
+            left = (left << 1) - cnt as i32;
+            if left < 0 {
+                return None;
             }
         }
 
@@ -566,10 +604,14 @@ pub unsafe fn decode_8_gather(
 ) -> ([u8; 8], [u8; 8]) {
     use std::arch::x86_64::*;
 
-    // Create 8 indices from bit positions
+    // Create 8 indices from bit positions (guard shifts >= 64)
     let mut indices = [0i32; 8];
     for i in 0..8 {
-        indices[i] = ((bitbuf >> bit_positions[i]) & 0x3FF) as i32;
+        indices[i] = if bit_positions[i] < 64 {
+            ((bitbuf >> bit_positions[i]) & 0x3FF) as i32
+        } else {
+            0
+        };
     }
 
     // Load indices into AVX2 register

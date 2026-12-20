@@ -11,7 +11,7 @@
 #![allow(dead_code)]
 
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 
 /// Global thread pool instance
@@ -33,12 +33,13 @@ pub struct ThreadPool {
 }
 
 struct Worker {
-    _handle: JoinHandle<()>,
+    handle: Option<JoinHandle<()>>,
 }
 
 impl ThreadPool {
     /// Create a new thread pool with the specified number of threads
     fn new(num_threads: usize) -> Self {
+        let num_threads = num_threads.max(1);
         let (sender, receiver) = mpsc::channel::<Task>();
         let receiver = Arc::new(Mutex::new(receiver));
         let active_tasks = Arc::new(AtomicUsize::new(0));
@@ -49,19 +50,21 @@ impl ThreadPool {
                 let active_tasks = Arc::clone(&active_tasks);
                 let handle = thread::spawn(move || loop {
                     let task = {
-                        let lock = receiver.lock().unwrap();
+                        let lock = receiver.lock().unwrap_or_else(|e| e.into_inner());
                         lock.recv()
                     };
                     match task {
                         Ok(task) => {
                             active_tasks.fetch_add(1, Ordering::SeqCst);
-                            task();
+                            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task));
                             active_tasks.fetch_sub(1, Ordering::SeqCst);
                         }
                         Err(_) => break, // Channel closed, exit
                     }
                 });
-                Worker { _handle: handle }
+                Worker {
+                    handle: Some(handle),
+                }
             })
             .collect();
 
@@ -80,8 +83,13 @@ impl ThreadPool {
 
 impl Drop for ThreadPool {
     fn drop(&mut self) {
-        // Drop sender to signal workers to exit
+        // Drop sender to signal workers to exit, then join all workers.
         self.sender.take();
+        for worker in &mut self.workers {
+            if let Some(handle) = worker.handle.take() {
+                let _ = handle.join();
+            }
+        }
     }
 }
 
@@ -136,24 +144,36 @@ where
         return;
     }
 
+    struct DoneGuard(Arc<(Mutex<usize>, Condvar)>);
+    impl Drop for DoneGuard {
+        fn drop(&mut self) {
+            let (lock, cv) = &*self.0;
+            let mut done = lock.lock().unwrap_or_else(|e| e.into_inner());
+            *done += 1;
+            cv.notify_one();
+        }
+    }
+
     let task = Arc::new(task);
-    let completed = Arc::new(AtomicUsize::new(0));
+    let state = Arc::new((Mutex::new(0usize), Condvar::new()));
 
     for i in 0..num_tasks {
         let task = Arc::clone(&task);
-        let completed = Arc::clone(&completed);
+        let state = Arc::clone(&state);
         let job = Box::new(move || {
+            let _guard = DoneGuard(state);
             task(i);
-            completed.fetch_add(1, Ordering::SeqCst);
         });
         if let Some(ref sender) = POOL.sender {
             sender.send(job).expect("Thread pool channel closed");
         }
     }
 
-    // Wait for all tasks to complete
-    while completed.load(Ordering::SeqCst) < num_tasks {
-        std::hint::spin_loop();
+    // Wait for all tasks to complete without busy-spinning
+    let (lock, cv) = &*state;
+    let mut done = lock.lock().unwrap_or_else(|e| e.into_inner());
+    while *done < num_tasks {
+        done = cv.wait(done).unwrap_or_else(|e| e.into_inner());
     }
 }
 

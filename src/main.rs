@@ -37,8 +37,7 @@ static GLOBAL: rpmalloc::RpMalloc = rpmalloc::RpMalloc;
 use std::env;
 use std::path::Path;
 use std::process;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
 // ── Core infrastructure ───────────────────────────────────────────────────────
 mod analyze;
@@ -83,16 +82,34 @@ const VERSION: &str = concat!(
     ")",
 );
 
-/// Track the current output file so signal handlers can clean it up.
-/// When set, an incomplete output file exists that should be deleted on abort.
-static OUTPUT_FILE: Mutex<Option<String>> = Mutex::new(None);
+/// Track the current output file so signal handlers can clean it up using
+/// strictly async-signal-safe operations (atomic state + static C string +
+/// `libc::unlink` — no `Mutex`, no heap allocation).
+const MAX_SIGNAL_PATH: usize = 4096;
+/// 0 = empty, 1 = valid NUL-terminated path ready, 2 = writer updating buffer.
+static SIGNAL_PATH_STATE: AtomicU8 = AtomicU8::new(0);
+static mut SIGNAL_PATH_BUF: [u8; MAX_SIGNAL_PATH] = [0u8; MAX_SIGNAL_PATH];
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 /// Set the current output file path for signal handler cleanup.
 pub fn set_output_file(path: Option<String>) {
-    if let Ok(mut guard) = OUTPUT_FILE.lock() {
-        *guard = path;
+    // Only ever called from the single CLI coordinator thread.
+    // Transition to 2 (updating) with AcqRel so a signal handler running
+    // concurrently sees != 1 and skips reading the buffer.
+    SIGNAL_PATH_STATE.store(2, Ordering::SeqCst);
+    if let Some(p) = path {
+        let bytes = p.as_bytes();
+        if !bytes.is_empty() && bytes.len() < MAX_SIGNAL_PATH && !bytes.contains(&0) {
+            unsafe {
+                let dst = core::ptr::addr_of_mut!(SIGNAL_PATH_BUF) as *mut u8;
+                core::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, bytes.len());
+                *dst.add(bytes.len()) = 0;
+            }
+            SIGNAL_PATH_STATE.store(1, Ordering::Release);
+            return;
+        }
     }
+    SIGNAL_PATH_STATE.store(0, Ordering::Release);
 }
 
 fn install_signal_handlers() {
@@ -107,15 +124,16 @@ fn install_signal_handlers() {
 }
 
 extern "C" fn signal_handler(sig: libc::c_int) {
-    // Mark as interrupted (atomic, signal-safe)
+    // Mark as interrupted (atomic, async-signal-safe)
     INTERRUPTED.store(true, Ordering::SeqCst);
 
-    // Try to clean up the output file.
-    // Mutex::lock may not be signal-safe, but try_lock is better.
-    // In the worst case we just skip cleanup.
-    if let Ok(guard) = OUTPUT_FILE.try_lock() {
-        if let Some(ref path) = *guard {
-            let _ = std::fs::remove_file(path);
+    // Claim the ready path (1 -> 0) and unlink without allocating or locking.
+    if SIGNAL_PATH_STATE
+        .compare_exchange(1, 0, Ordering::Acquire, Ordering::Relaxed)
+        .is_ok()
+    {
+        unsafe {
+            libc::unlink(core::ptr::addr_of!(SIGNAL_PATH_BUF) as *const libc::c_char);
         }
     }
 
@@ -522,8 +540,6 @@ fn run() -> Result<i32, GzippyError> {
 
 /// Test integrity of a compressed file by decompressing to a sink
 fn test_file(filename: &str, args: &GzippyArgs) -> Result<i32, GzippyError> {
-    use memmap2::Mmap;
-
     // gzip's -t open semantics: internally `case 't': test = decompress =
     // to_stdout = 1` (gzip.c:464-465), so -t DOES follow symlinks
     // (open_and_stat's O_NOFOLLOW applies only when NOT to_stdout,
@@ -553,7 +569,7 @@ fn test_file(filename: &str, args: &GzippyArgs) -> Result<i32, GzippyError> {
         return Ok(2);
     }
 
-    let mmap = unsafe { Mmap::map(&input_file).map_err(|e| GzippyError::os(&e))? };
+    let mmap = crate::utils::read_or_mmap_input(input_file, &istat)?;
 
     // Container-boundary classification (BEFORE any decode) mirrors gzip's
     // get_method exactly: EOF before a complete magic ("unexpected end of
@@ -562,7 +578,7 @@ fn test_file(filename: &str, args: &GzippyArgs) -> Result<i32, GzippyError> {
     // WITHOUT this gate the parallel decode path reports OK for garbage (exit
     // 0, nothing printed), inverting `gzip -t`'s integrity verdict.
     let is_gzip = mmap.len() >= 2 && mmap[0] == 0x1f && mmap[1] == 0x8b;
-    let cont = mmap.len() >= 2 && mmap[0] == 0x78;
+    let cont = crate::compress::zlib_container::is_zlib_stream(&mmap);
     if !is_gzip && !cont {
         // gzip get_method (gzip.c:1461-1462): force + to_stdout copies the
         // input through unchanged instead of failing — `-tf <junk>` exits 0
@@ -594,29 +610,6 @@ fn test_file(filename: &str, args: &GzippyArgs) -> Result<i32, GzippyError> {
             }
             FirstMemberBoundary::UnknownMethod(cm) => {
                 eprintln!("gzippy: {}: unknown method {} -- not supported", name, cm);
-                return Ok(1);
-            }
-            FirstMemberBoundary::Header => {}
-        }
-    }
-    // get_method's header walk applies to -t exactly like -d (the
-    // decompress_file block carries the citations): EOF inside the header is
-    // read_error's blank-lined "unexpected end of file"; a CM byte other
-    // than DEFLATED is "unknown method N -- not supported". A `-t` verdict
-    // must not come back OK from the parallel decoder for either.
-    if is_gzip {
-        use crate::decompress::format::FirstMemberBoundary;
-        match crate::decompress::format::classify_first_member(&mmap) {
-            FirstMemberBoundary::UnexpectedEof => {
-                if !args.quiet {
-                    eprintln!("\ngzippy: {}: unexpected end of file", name);
-                }
-                return Ok(1);
-            }
-            FirstMemberBoundary::UnknownMethod(cm) => {
-                if !args.quiet {
-                    eprintln!("gzippy: {}: unknown method {} -- not supported", name, cm);
-                }
                 return Ok(1);
             }
             FirstMemberBoundary::Header => {}
@@ -672,7 +665,7 @@ fn test_stdin(args: &GzippyArgs) -> Result<i32, GzippyError> {
     // unchanged" — `gzip -tf <junk>` exits 0 silently). gzip names the peer
     // "stdin" itself (treat_stdin: strcpy(ifname, "stdin"), gzip.c:623).
     let is_gzip = input_data.len() >= 2 && input_data[0] == 0x1f && input_data[1] == 0x8b;
-    let cont = input_data.len() >= 2 && input_data[0] == 0x78;
+    let cont = crate::compress::zlib_container::is_zlib_stream(&input_data);
     if !is_gzip && !cont {
         if args.force {
             return Ok(0);
@@ -698,27 +691,6 @@ fn test_stdin(args: &GzippyArgs) -> Result<i32, GzippyError> {
             }
             FirstMemberBoundary::UnknownMethod(cm) => {
                 eprintln!("gzippy: stdin: unknown method {} -- not supported", cm);
-                return Ok(1);
-            }
-            FirstMemberBoundary::Header => {}
-        }
-    }
-    // get_method's header walk on stdin too (decompress_file's block holds
-    // the citations): read_error EOF in the header, "unknown method" for a
-    // foreign CM byte — same texts, peer named "stdin".
-    if is_gzip {
-        use crate::decompress::format::FirstMemberBoundary;
-        match crate::decompress::format::classify_first_member(&input_data) {
-            FirstMemberBoundary::UnexpectedEof => {
-                if !args.quiet {
-                    eprintln!("\ngzippy: stdin: unexpected end of file");
-                }
-                return Ok(1);
-            }
-            FirstMemberBoundary::UnknownMethod(cm) => {
-                if !args.quiet {
-                    eprintln!("gzippy: stdin: unknown method {} -- not supported", cm);
-                }
                 return Ok(1);
             }
             FirstMemberBoundary::Header => {}
@@ -902,7 +874,7 @@ fn list_file(
             format!("{}/{}", dir, base)
         }
     } else {
-        list_output_name(filename, &args.suffix)
+        crate::utils::gzip_output_name(filename, &args.suffix)
     };
 
     // done_header (do_list's first_time): the header prints only when the
@@ -1021,56 +993,6 @@ fn parse_list_header(prefix: &[u8]) -> ListHeader {
         header_bytes: Some((pos + 8) as u64),
         fname,
         mtime,
-    }
-}
-
-/// gzip's get_suffix (gzip.c 982-1022) + make_ofname's decompress branch
-/// (gzip.c 1181-1201): the last min(len, MAX_SUFFIX+2) bytes of the name are
-/// compared lowercased against the known gzip suffixes; a matching suffix
-/// must sit at the name's very end with a non-separator character before it.
-/// ".tgz"/".taz" map to ".tar" (make_ofname 1195-1198), every other match is
-/// stripped; a name without a gzip suffix is listed under its own name
-/// (make_ofname 1183-1186: `-l` tries all files).
-fn list_output_name(input: &str, z_suffix: &str) -> String {
-    // vendor known_suffixes (Unix tailoring): z_suffix first (gzip.c 995),
-    // then the fixed set (gzip.c 988); the bare "z" candidate is
-    // MSDOS/VMS-only tailoring (MAX_EXT_CHARS) and absent on Unix.
-    const KNOWN: [&str; 7] = [".gz", ".z", ".taz", ".tgz", "-gz", "-z", "_z"];
-    let name_len = input.len();
-    // MAX_SUFFIX == 30 on Unix (tailor.h); strlwr window = MAX_SUFFIX + 2.
-    let window_len = name_len.min(32);
-    let lower: Vec<u8> = input.as_bytes()[name_len - window_len..]
-        .iter()
-        .map(|b| b.to_ascii_lowercase())
-        .collect();
-    let mut hit: Option<&str> = None;
-    for cand in std::iter::once(z_suffix).chain(KNOWN.iter().copied()) {
-        let s = cand.len();
-        if s == 0 || window_len <= s {
-            continue;
-        }
-        let tail = &lower[window_len - s..];
-        // get_suffix lowercases the window before every compare (1011).
-        let pre = lower[window_len - s - 1];
-        if tail == cand.as_bytes() && pre != b'/' {
-            hit = Some(cand);
-            break;
-        }
-    }
-    let Some(cand) = hit else {
-        // No gzip suffix: make_ofname returns OK with ofname unchanged.
-        return input.to_string();
-    };
-    let Some(stem) = input.get(..name_len - cand.len()) else {
-        // Guard: an ASCII suffix can never end inside a multi-byte char.
-        return input.to_string();
-    };
-    // Decompress branch: strlwr(suff) first, so the mapping is case-free;
-    // .tgz/.taz become .tar, everything else is dropped (1195-1201).
-    if cand.eq_ignore_ascii_case(".tgz") || cand.eq_ignore_ascii_case(".taz") {
-        format!("{}.tar", stem)
-    } else {
-        stem.to_string()
     }
 }
 

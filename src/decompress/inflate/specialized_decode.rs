@@ -218,13 +218,23 @@ fn build_table_with_subtables(lengths: &[u8], is_distance: bool) -> Option<Box<[
     const MAIN_SIZE: usize = 1 << MAIN_BITS;
     const MAX_SUB_BITS: usize = 4; // 15 - 11
 
-    let mut table = vec![SpecEntry::end_of_block(15); MAIN_SIZE];
+    let mut table = vec![SpecEntry::new(0, 0, 0); MAIN_SIZE];
 
-    // Count codes
+    // Count codes and validate Kraft inequality
     let mut bl_count = [0u32; 16];
     for &len in lengths {
-        if len > 0 && len <= 15 {
+        if len > 15 {
+            return None;
+        }
+        if len > 0 {
             bl_count[len as usize] += 1;
+        }
+    }
+    let mut left: i32 = 1;
+    for &cnt in &bl_count[1..=15] {
+        left = (left << 1) - cnt as i32;
+        if left < 0 {
+            return None;
         }
     }
 
@@ -297,7 +307,7 @@ fn build_table_with_subtables(lengths: &[u8], is_distance: bool) -> Option<Box<[
             // New subtable
             let offset = sub_next;
             let size = 1 << MAX_SUB_BITS;
-            table.resize(sub_next + size, SpecEntry::end_of_block(15));
+            table.resize(sub_next + size, SpecEntry::new(0, 0, 0));
             table[main_idx] = SpecEntry::subtable_ptr(offset as u16, MAX_SUB_BITS as u8, 11);
             sub_next += size;
         }
@@ -464,7 +474,7 @@ pub fn decode_with_specialized(
     // Refill macro
     macro_rules! refill {
         () => {
-            if in_pos + 8 <= input.len() {
+            if bitsleft < 56 && in_pos + 8 <= input.len() {
                 let word = u64::from_le_bytes(input[in_pos..in_pos + 8].try_into().unwrap());
                 bitbuf |= word << bitsleft;
                 in_pos += (64 - bitsleft) as usize / 8;
@@ -477,9 +487,16 @@ pub fn decode_with_specialized(
     while out_pos + FASTLOOP_MARGIN <= output.len() {
         refill!();
 
-        // Decode literal/length
-        let entry = spec.litlen[(bitbuf & 0x1FFF) as usize];
+        // Decode literal/length (main table is 11-bit = 0x7FF)
+        let mut entry = spec.litlen[(bitbuf & 0x7FF) as usize];
+        if entry.is_subtable() {
+            let sub_idx = ((bitbuf >> 11) as usize) & ((1usize << entry.subtable_bits()) - 1);
+            entry = spec.litlen[entry.subtable_offset() as usize + sub_idx];
+        }
         let bits = entry.total_bits() as u32;
+        if bits == 0 {
+            return Err(Error::new(ErrorKind::InvalidData, "Invalid Huffman code"));
+        }
         bitbuf >>= bits;
         bitsleft = bitsleft.wrapping_sub(bits);
 
@@ -488,22 +505,26 @@ pub fn decode_with_specialized(
             output[out_pos] = entry.literal_value();
             out_pos += 1;
 
-            // Try to decode more literals inline
-            let entry2 = spec.litlen[(bitbuf & 0x1FFF) as usize];
-            if entry2.is_literal() {
-                let bits2 = entry2.total_bits() as u32;
-                bitbuf >>= bits2;
-                bitsleft = bitsleft.wrapping_sub(bits2);
-                output[out_pos] = entry2.literal_value();
-                out_pos += 1;
-
-                let entry3 = spec.litlen[(bitbuf & 0x1FFF) as usize];
-                if entry3.is_literal() {
-                    let bits3 = entry3.total_bits() as u32;
-                    bitbuf >>= bits3;
-                    bitsleft = bitsleft.wrapping_sub(bits3);
-                    output[out_pos] = entry3.literal_value();
+            // Try to decode more literals inline when enough bits remain
+            if (22..=64).contains(&bitsleft) {
+                let entry2 = spec.litlen[(bitbuf & 0x7FF) as usize];
+                if entry2.is_literal() && !entry2.is_subtable() && entry2.total_bits() > 0 {
+                    let bits2 = entry2.total_bits() as u32;
+                    bitbuf >>= bits2;
+                    bitsleft = bitsleft.wrapping_sub(bits2);
+                    output[out_pos] = entry2.literal_value();
                     out_pos += 1;
+
+                    if (11..=64).contains(&bitsleft) {
+                        let entry3 = spec.litlen[(bitbuf & 0x7FF) as usize];
+                        if entry3.is_literal() && !entry3.is_subtable() && entry3.total_bits() > 0 {
+                            let bits3 = entry3.total_bits() as u32;
+                            bitbuf >>= bits3;
+                            bitsleft = bitsleft.wrapping_sub(bits3);
+                            output[out_pos] = entry3.literal_value();
+                            out_pos += 1;
+                        }
+                    }
                 }
             }
             continue;
@@ -528,8 +549,15 @@ pub fn decode_with_specialized(
         refill!();
 
         // Decode distance
-        let dist_entry = spec.dist[(bitbuf & 0x7FF) as usize];
+        let mut dist_entry = spec.dist[(bitbuf & 0x7FF) as usize];
+        if dist_entry.is_subtable() {
+            let sub_idx = ((bitbuf >> 11) as usize) & ((1usize << dist_entry.subtable_bits()) - 1);
+            dist_entry = spec.dist[dist_entry.subtable_offset() as usize + sub_idx];
+        }
         let dist_bits = dist_entry.total_bits() as u32;
+        if dist_bits == 0 {
+            return Err(Error::new(ErrorKind::InvalidData, "Invalid distance code"));
+        }
         bitbuf >>= dist_bits;
         bitsleft = bitsleft.wrapping_sub(dist_bits);
 

@@ -607,14 +607,9 @@ pub fn drive_thin_t1_oracle<W: std::io::Write>(
         }
         cur = end_bit;
         input_reaper.advance(cur);
-        // The final deflate block of a single-member stream leaves only the
-        // 8-byte gzip trailer (CRC32 + ISIZE = 64 bits). The smallest possible
-        // gzip member HEADER is 10 bytes + footer, so < 18 bytes (144 bits) of
-        // remaining input cannot hold another member — it is the trailer. Stop
-        // rather than feed the trailer to decode_chunk as a deflate header.
-        // (The corpora here — silesia/nasa/monorepo — are single-member; a real
-        // multi-member next header always leaves >> 144 bits.)
-        if total_bits.saturating_sub(cur) < 18 * 8 {
+        // After a BFINAL block, 0..7 padding bits remain in the final byte of
+        // the stripped deflate slice; no valid deflate block is < 10 bits.
+        if cur.div_ceil(8) * 8 >= total_bits {
             break;
         }
     }
@@ -1237,22 +1232,28 @@ fn consumer_loop<W: std::io::Write>(
                 chunk_arc_result.map_err(FetchError::Decode)?
             }
         };
+        // Ensure any in-flight eager post-process mutating this chunk in place
+        // has completed before we read any field of `ChunkData` (no data race
+        // with `SharedChunkData::with_mut` on the worker pool).
+        {
+            let real_offset = chunk_arc.encoded_offset_bits();
+            if let Some((eager_pred_key, _, rx)) = prefetch_post_inflight.remove(&real_offset) {
+                let _ = rx.recv();
+                eager_completed.insert(real_offset, eager_pred_key);
+            }
+        }
         // Take ownership when we hold the only Arc; otherwise clone the
-        // inner ChunkData unless resolve-ahead already submitted post-process
-        // (borrow the `Arc` through window publish, `recv` at dispatch).
+        // inner ChunkData unless resolve-ahead already completed post-process.
         let chunk_holder = {
             match Arc::try_unwrap(chunk_arc) {
                 Ok(shared) => ConsumerChunkHold::Owned(SharedChunkData::into_inner(shared)),
                 Err(arc) => {
-                    let real_offset = arc.encoded_offset_bits;
+                    let real_offset = arc.encoded_offset_bits();
                     let resolved_pred_matches = arc.markers_resolved
                         && confirmed_predecessor_window(window_map, decode_start)
                             .map(|(pred_key, _)| arc.resolved_pred_key == Some(pred_key))
                             .unwrap_or(false);
-                    if resolved_pred_matches
-                        || prefetch_post_inflight.contains_key(&real_offset)
-                        || eager_completed.contains_key(&real_offset)
-                    {
+                    if resolved_pred_matches || eager_completed.contains_key(&real_offset) {
                         ConsumerChunkHold::Deferred { arc }
                     } else {
                         ConsumerChunkHold::Owned(SharedChunkData::take_or_clone(arc))
@@ -1323,7 +1324,7 @@ fn consumer_loop<W: std::io::Write>(
                     window_map,
                     thread_pool,
                     &mut prefetch_post_inflight,
-                    &[],
+                    &[chunk_offset_pre_set],
                     &[],
                 );
             }
@@ -1418,7 +1419,7 @@ fn consumer_loop<W: std::io::Write>(
                 window_map,
                 thread_pool,
                 &mut prefetch_post_inflight,
-                &[],
+                &[chunk_offset_pre_set],
                 &[],
             );
             predecessor_window_for_postprocess = Some(window);
@@ -2079,14 +2080,18 @@ fn queue_prefetched_marker_postprocess(
         if skip_cache_keys.contains(&cache_key) {
             continue;
         }
-        let real_offset = arc.encoded_offset_bits;
+        let real_offset = arc.encoded_offset_bits();
         if skip_real_offsets.contains(&real_offset) {
             continue;
         }
-        if !chunk_may_resolve_markers_early(arc.as_ref(), window_map) {
+        // Check in-flight map BEFORE dereferencing `arc` (`UnsafeCell<ChunkData>`)
+        // so we never alias a worker's `&mut ChunkData` in `run_post_process_in_place`.
+        if in_flight.contains_key(&real_offset)
+            || in_flight.values().any(|&(_, ck, _)| ck == cache_key)
+        {
             continue;
         }
-        if in_flight.contains_key(&real_offset) {
+        if !chunk_may_resolve_markers_early(arc.as_ref(), window_map) {
             continue;
         }
         if arc.data_with_markers.is_empty() {
@@ -2449,7 +2454,16 @@ impl ConsumerChunkHold {
                 (c, already)
             }
             Self::Deferred { arc } => {
-                let real_offset = arc.encoded_offset_bits;
+                let real_offset = arc.encoded_offset_bits();
+                // Always synchronize with any in-flight worker mutating `arc`
+                // BEFORE reading or cloning its inner `ChunkData`.
+                if let Some((eager_pred_key, _, rx)) = inflight.remove(&real_offset) {
+                    let _ = rx.recv();
+                    if pred_key == Some(eager_pred_key) {
+                        return (SharedChunkData::take_or_clone(arc), true);
+                    }
+                    return (SharedChunkData::take_or_clone(arc), false);
+                }
                 if chunk_matches_consumer_pred(arc.get(), pred_key) {
                     return (SharedChunkData::take_or_clone(arc), true);
                 }
@@ -2459,17 +2473,7 @@ impl ConsumerChunkHold {
                     }
                     completed.insert(real_offset, eager_pred_key);
                 }
-                match inflight.remove(&real_offset) {
-                    Some((eager_pred_key, _, rx)) if pred_key == Some(eager_pred_key) => {
-                        let _ = rx.recv();
-                        (SharedChunkData::take_or_clone(arc), true)
-                    }
-                    Some((eager_pred_key, cache_key, rx)) => {
-                        inflight.insert(real_offset, (eager_pred_key, cache_key, rx));
-                        (SharedChunkData::take_or_clone(arc), false)
-                    }
-                    None => (SharedChunkData::take_or_clone(arc), false),
-                }
+                (SharedChunkData::take_or_clone(arc), false)
             }
         }
     }

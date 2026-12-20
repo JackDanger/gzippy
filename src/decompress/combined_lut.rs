@@ -213,11 +213,21 @@ fn build_huffman_codes(lens: &[u8]) -> io::Result<(Vec<u16>, Vec<u8>)> {
         return Err(io::Error::new(io::ErrorKind::InvalidData, "Code too long"));
     }
 
-    // Count codes of each length
+    // Count codes of each length and validate Kraft inequality
     let mut bl_count = [0u32; 16];
     for &len in lens {
         if len > 0 {
             bl_count[len as usize] += 1;
+        }
+    }
+    let mut left: i32 = 1;
+    for &cnt in &bl_count[1..=max_code_len] {
+        left = (left << 1) - cnt as i32;
+        if left < 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "Over-subscribed Huffman code",
+            ));
         }
     }
 

@@ -91,9 +91,21 @@ pub fn build_index(gzip_data: &[u8], interval_bytes: usize) -> GzippyResult<Seek
     )
     .map_err(|e| GzippyError::decompression(format!("Scan failed: {}", e)))?;
 
-    // Convert ScanCheckpoint to IndexPoint
-    let mut points = Vec::new();
+    // Convert ScanCheckpoint to IndexPoint, always starting with an offset-0
+    // checkpoint so seeking anywhere in [0, first_interval) succeeds.
+    let mut points = Vec::with_capacity(scan_result.checkpoints.len() + 1);
+    points.push(IndexPoint {
+        input_byte_pos: 0,
+        bitbuf: 0,
+        bitsleft: 0,
+        uncompressed_offset: 0,
+        window: [0u8; WINDOW_SIZE],
+        compressed_bit_offset: 0,
+    });
     for checkpoint in scan_result.checkpoints {
+        if checkpoint.output_offset == 0 {
+            continue;
+        }
         // Compute absolute bit offset from deflate start.
         // input_byte_pos is the byte position in the deflate stream,
         // bitsleft is the number of bits still in the buffer (not yet consumed).
@@ -109,28 +121,19 @@ pub fn build_index(gzip_data: &[u8], interval_bytes: usize) -> GzippyResult<Seek
         let window_len = checkpoint.window.len().min(WINDOW_SIZE);
         window[..window_len].copy_from_slice(&checkpoint.window[..window_len]);
 
+        let input_byte_pos = u32::try_from(checkpoint.input_byte_pos).map_err(|_| {
+            GzippyError::decompression(
+                "Index checkpoint compressed byte offset exceeds 4 GiB v2 format limit",
+            )
+        })?;
+
         points.push(IndexPoint {
-            input_byte_pos: checkpoint.input_byte_pos as u32,
+            input_byte_pos,
             bitbuf: checkpoint.bitbuf,
             bitsleft: checkpoint.bitsleft,
             uncompressed_offset: checkpoint.output_offset as u64,
             window,
             compressed_bit_offset,
-        });
-    }
-
-    // Ensure we have at least one checkpoint at offset 0 or the beginning
-    // This allows seeking even if the entire file is in a single deflate block
-    if points.is_empty() {
-        // Create a single checkpoint at offset 0 (beginning)
-        // This requires decompressing from the start
-        points.push(IndexPoint {
-            input_byte_pos: 0,
-            bitbuf: 0,
-            bitsleft: 0,
-            uncompressed_offset: 0,
-            window: [0u8; WINDOW_SIZE],
-            compressed_bit_offset: 0,
         });
     }
 
@@ -232,7 +235,10 @@ pub fn load_index(data: &[u8]) -> GzippyResult<SeekIndex> {
     } else {
         8 + 8 + WINDOW_SIZE
     };
-    let expected_size = offset + point_count * point_size;
+    let expected_size = point_count
+        .checked_mul(point_size)
+        .and_then(|n| offset.checked_add(n))
+        .ok_or_else(|| GzippyError::parse("Index file point count overflow"))?;
     if data.len() < expected_size {
         return Err(GzippyError::parse(format!(
             "Index file truncated: expected {} bytes, got {}",
@@ -403,21 +409,65 @@ pub fn seek_decompress<W: Write>(
     let skip_bytes = (uncompressed_offset - checkpoint.uncompressed_offset) as usize;
 
     // Get deflate data, starting from where the checkpoint's deflate data begins
+    if index.deflate_offset > gzip_data.len() {
+        return Err(GzippyError::invalid_argument(format!(
+            "Index deflate_offset {} exceeds gzip file size {}",
+            index.deflate_offset,
+            gzip_data.len()
+        )));
+    }
     let deflate_data = &gzip_data[index.deflate_offset..];
 
-    // Decompress from the checkpoint's bit offset
+    // Support both v2 (stored bitbuf/bitsleft/input_byte_pos) and legacy v1
+    // (compressed_bit_offset only, with input_byte_pos == 0 && bitsleft == 0).
+    let (input_byte_pos, bitbuf, bitsleft) = if checkpoint.input_byte_pos == 0
+        && checkpoint.bitsleft == 0
+        && checkpoint.compressed_bit_offset > 0
+    {
+        let bit_off = usize::try_from(checkpoint.compressed_bit_offset)
+            .map_err(|_| GzippyError::invalid_argument("Checkpoint bit offset overflow"))?;
+        if bit_off > deflate_data.len().saturating_mul(8) {
+            return Err(GzippyError::invalid_argument(
+                "Checkpoint bit offset exceeds deflate stream length",
+            ));
+        }
+        let b = crate::decompress::inflate::consume_first_decode::Bits::at_bit_offset(
+            deflate_data,
+            bit_off,
+        );
+        (b.pos, b.bitbuf, b.bitsleft)
+    } else {
+        let byte_pos = checkpoint.input_byte_pos as usize;
+        if byte_pos > deflate_data.len() {
+            return Err(GzippyError::invalid_argument(format!(
+                "Checkpoint byte position {} exceeds deflate stream length {}",
+                byte_pos,
+                deflate_data.len()
+            )));
+        }
+        (byte_pos, checkpoint.bitbuf, checkpoint.bitsleft)
+    };
+
+    // Decompress from the checkpoint's bit offset; use total_uncompressed_size
+    // (not `deflate_data.len() * 32`, which truncates >32:1 streams and
+    // over-allocates on late seeks).
     let max_output = if max_bytes >= u64::MAX / 2 {
-        deflate_data.len().saturating_mul(32).max(skip_bytes + 1)
+        let from_cp = index
+            .total_uncompressed_size
+            .saturating_sub(checkpoint.uncompressed_offset);
+        usize::try_from(from_cp)
+            .unwrap_or(usize::MAX)
+            .max(skip_bytes.saturating_add(1))
     } else {
         skip_bytes
-            .saturating_add(max_bytes as usize)
-            .max(skip_bytes + 1)
+            .saturating_add(usize::try_from(max_bytes).unwrap_or(usize::MAX))
+            .max(skip_bytes.saturating_add(1))
     };
 
     let scan_cp = crate::decompress::scan_inflate::ScanCheckpoint {
-        input_byte_pos: checkpoint.input_byte_pos as usize,
-        bitbuf: checkpoint.bitbuf,
-        bitsleft: checkpoint.bitsleft,
+        input_byte_pos,
+        bitbuf,
+        bitsleft,
         output_offset: checkpoint.uncompressed_offset as usize,
         window: checkpoint.window.to_vec(),
     };

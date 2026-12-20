@@ -224,6 +224,21 @@ impl BlockSlot {
 /// 2. 1 dedicated writer thread writes blocks in order
 /// 3. All threads run concurrently - no blocking on I/O
 ///
+#[cold]
+#[inline(never)]
+fn store_write_error(slot: &std::sync::Mutex<Option<io::Error>>, err: io::Error) {
+    *slot.lock().unwrap_or_else(|p| p.into_inner()) = Some(err);
+}
+
+#[cold]
+#[inline(never)]
+fn take_write_error(slot: &std::sync::Mutex<Option<io::Error>>) -> io::Error {
+    slot.lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .take()
+        .unwrap_or_else(|| io::Error::new(io::ErrorKind::BrokenPipe, "write error"))
+}
+
 /// The writer consumes blocks in order while workers compress later blocks in
 /// parallel. Its reorder window bounds the compressed output held in memory.
 pub fn compress_parallel<W, F>(
@@ -240,6 +255,7 @@ where
     let debug = is_debug_enabled();
     let start = Instant::now();
 
+    let block_size = block_size.max(1024);
     let num_blocks = input.len().div_ceil(block_size);
     if num_blocks == 0 {
         return Ok(writer);
@@ -263,7 +279,10 @@ where
     // Reusable ring: output storage is O(workers), not O(input blocks). A
     // worker for block i only reuses its slot after the writer releases i-window.
     let alloc_start = Instant::now();
-    let slot_capacity = block_size + (block_size / 10) + 1024;
+    let effective_block = block_size.min(input.len().max(1024));
+    let slot_capacity = effective_block
+        .saturating_add(effective_block / 10)
+        .saturating_add(1024);
     let window = reorder_window_for(num_threads, num_blocks);
     let slots: Vec<BlockSlot> = (0..window).map(|_| BlockSlot::new(slot_capacity)).collect();
     let alloc_time = alloc_start.elapsed();
@@ -285,8 +304,8 @@ where
     // Atomic counter for lock-free work distribution
     let next_block = AtomicUsize::new(0);
 
-    // Track any write error from writer thread
-    let write_error: AtomicBool = AtomicBool::new(false);
+    // Track any write error from writer thread (preserving original io::Error)
+    let write_error: std::sync::Mutex<Option<io::Error>> = std::sync::Mutex::new(None);
     // A writer error must cancel workers that are waiting on future ring slots.
     // Without this, a broken pipe made the writer exit while every worker beyond
     // the window spun forever waiting for a `blocks_written` value that could never
@@ -334,8 +353,8 @@ where
 
                 let write_start = Instant::now();
                 let t1 = crate::infra::trace_spans::now_us();
-                if splicer.splice_to(&mut w, slot.data(), slot.meta()).is_err() {
-                    write_error.store(true, Ordering::Release);
+                if let Err(e) = splicer.splice_to(&mut w, slot.data(), slot.meta()) {
+                    store_write_error(&write_error, e);
                     cancelled.store(true, Ordering::Release);
                     break;
                 }
@@ -351,9 +370,11 @@ where
             }
             // Zero-pad the trailing partial byte (normal DEFLATE padding
             // after the final BFINAL block).
-            if !cancelled.load(Ordering::Acquire) && splicer.finish(&mut w).is_err() {
-                write_error.store(true, Ordering::Release);
-                cancelled.store(true, Ordering::Release);
+            if !cancelled.load(Ordering::Acquire) {
+                if let Err(e) = splicer.finish(&mut w) {
+                    store_write_error(&write_error, e);
+                    cancelled.store(true, Ordering::Release);
+                }
             }
             cancel_on_unwind.done();
             w
@@ -390,10 +411,10 @@ where
         // Wait for writer to finish and get it back
         let w = writer_handle.join().unwrap();
 
-        if write_error.load(Ordering::Acquire) {
+        if cancelled.load(Ordering::Acquire) {
             // Cancelled (and possibly partially spliced) run: callers return
             // Err and must skip any per-slot combine loop.
-            Err(io::Error::other("write failed"))
+            Err(take_write_error(&write_error))
         } else {
             // The Ok contract carries "every block was initialized": the
             // library layer's CRC combine loop (`assume_init_read` over every

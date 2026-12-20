@@ -103,13 +103,8 @@ fn compute_precode_items(lens: &[u8], items: &mut Vec<u32>) -> [u32; DEFLATE_NUM
             }
         } else if (run_end - run_start) >= 4 {
             // Symbol 16: repeat previous nonzero length 3..=6 times.
-            // SAFETY: `len` is a codeword length (max 14 for litlen, 15 for
-            // offset — both < DEFLATE_NUM_PRECODE_SYMS == 19 ==
-            // freqs.len()); `len as usize` here doubles as its own precode
-            // "literal length" symbol (RFC 1951's precode alphabet uses
-            // symbols 0..=15 for literal lengths verbatim).
-            unsafe {
-                *freqs.get_unchecked_mut(len as usize) += 1;
+            if let Some(slot) = freqs.get_mut(len as usize) {
+                *slot += 1;
             }
             items.push(len as u32);
             run_start += 1;
@@ -126,9 +121,8 @@ fn compute_precode_items(lens: &[u8], items: &mut Vec<u32>) -> [u32; DEFLATE_NUM
 
         // Any remaining lengths emitted literally.
         while run_start != run_end {
-            // SAFETY: same bound as above (`len` is a codeword length <19).
-            unsafe {
-                *freqs.get_unchecked_mut(len as usize) += 1;
+            if let Some(slot) = freqs.get_mut(len as usize) {
+                *slot += 1;
             }
             items.push(len as u32);
             run_start += 1;

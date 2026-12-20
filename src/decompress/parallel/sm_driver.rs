@@ -211,7 +211,7 @@ fn read_parallel_sm_inner<W: std::io::Write>(
     let (total_crc, total_size) =
         drive_result.map_err(|e| ReadParallelSmError::DecodeFailed(format!("{e:?}")))?;
 
-    if total_size != expected_size {
+    if (total_size as u32) != (expected_size as u32) {
         return Err(ReadParallelSmError::SizeMismatch {
             expected: expected_size,
             actual: total_size,
@@ -358,11 +358,13 @@ pub fn read_parallel_sm_resume_multi<W: std::io::Write>(
 
     while offset < gzip_data.len() {
         let remaining = &gzip_data[offset..];
-        // Stop cleanly at the end (no trailing junk) — fewer than the minimum
-        // header+trailer bytes, or no gzip magic, means we have consumed every
-        // member.
-        if remaining.len() < 18 || remaining[0] != 0x1f || remaining[1] != 0x8b {
+        // Stop cleanly at the end or non-gzip trailing bytes; reject a
+        // truncated gzip member that begins with the gzip magic bytes.
+        if remaining.len() < 2 || remaining[0] != 0x1f || remaining[1] != 0x8b {
             break;
+        }
+        if remaining.len() < 18 {
+            return Err(ReadParallelSmError::InvalidFormat);
         }
 
         // Header → start of this member's deflate body.

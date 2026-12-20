@@ -1,7 +1,7 @@
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::{inflate_into, BgzfBlock};
+use super::{inflate_and_verify_member, BgzfBlock, DisjointOutPtr};
 
 // ============================================================================
 // Multi-Member Parallel Decompression (for pigz-style files)
@@ -11,34 +11,45 @@ use super::{inflate_into, BgzfBlock};
 /// of the raw deflate data (past the header). Returns None if the header is
 /// malformed or extends past the given `end` bound.
 fn parse_gzip_header(data: &[u8], offset: usize, end: usize) -> Option<usize> {
-    if end - offset < 10 {
+    if end.checked_sub(offset)? < 18 {
         return None;
     }
+    let deflate_end = end - 8;
     let mut ds = offset + 10;
     let flg = data[offset + 3];
+    if flg & 0xE0 != 0 {
+        return None;
+    }
     if flg & 0x04 != 0 {
-        if ds + 2 > end {
+        if ds + 2 > deflate_end {
             return None;
         }
         let xlen = u16::from_le_bytes([data[ds], data[ds + 1]]) as usize;
-        ds += 2 + xlen;
+        ds = ds.checked_add(2)?.checked_add(xlen)?;
+        if ds > deflate_end {
+            return None;
+        }
     }
     if flg & 0x08 != 0 {
-        while ds < end && data[ds] != 0 {
-            ds += 1;
-        }
-        ds += 1;
+        let nul = data[ds..deflate_end].iter().position(|&b| b == 0)?;
+        ds += nul + 1;
     }
     if flg & 0x10 != 0 {
-        while ds < end && data[ds] != 0 {
-            ds += 1;
-        }
-        ds += 1;
+        let nul = data[ds..deflate_end].iter().position(|&b| b == 0)?;
+        ds += nul + 1;
     }
     if flg & 0x02 != 0 {
+        if ds + 2 > deflate_end {
+            return None;
+        }
+        let expected_hcrc = u16::from_le_bytes([data[ds], data[ds + 1]]);
+        let actual_hcrc = (crc32fast::hash(&data[offset..ds]) & 0xFFFF) as u16;
+        if actual_hcrc != expected_hcrc {
+            return None;
+        }
         ds += 2;
     }
-    if ds >= end {
+    if ds > deflate_end {
         None
     } else {
         Some(ds)
@@ -133,7 +144,7 @@ pub(crate) fn scan_member_boundaries_fast(data: &[u8]) -> Option<Vec<BgzfBlock>>
             deflate_start,
         });
 
-        output_offset += isize_val as usize;
+        output_offset = output_offset.checked_add(isize_val as usize)?;
     }
 
     // Sanity: total output shouldn't be wildly disproportionate to input
@@ -334,30 +345,37 @@ pub fn decompress_multi_member_parallel_to_vec(
         )
     })?;
 
-    let total_output: usize = members.iter().map(|m| m.isize as usize).sum();
-    let output = vec![0u8; total_output];
+    let total_output: usize = members
+        .iter()
+        .try_fold(0usize, |acc, m| acc.checked_add(m.isize as usize))
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                "multi-member output size overflow",
+            )
+        })?;
+    let mut output = vec![0u8; total_output];
 
     let num_members = members.len();
+    let num_threads = num_threads.max(1);
     let next_member = AtomicUsize::new(0);
     let had_error = std::sync::atomic::AtomicBool::new(false);
 
-    use std::cell::UnsafeCell;
-    struct OutputBuffer(UnsafeCell<Vec<u8>>);
-    unsafe impl Sync for OutputBuffer {}
-
-    let output_cell = OutputBuffer(UnsafeCell::new(output));
+    // Extract raw pointer ONCE before spawning workers so no worker creates
+    // overlapping `&mut Vec<u8>` / `&Vec<u8>` references.
+    let base_ptr = DisjointOutPtr(output.as_mut_ptr());
 
     std::thread::scope(|scope| {
         for _ in 0..num_threads.min(num_members) {
             let members_ref = &members;
             let next_ref = &next_member;
-            let output_ref = &output_cell;
             let error_ref = &had_error;
 
             scope.spawn(move || {
                 // scan_member_boundaries_fast already parsed each gzip header and
                 // stored deflate_start, so we decode the raw deflate body directly
-                // via the pure-Rust inflate engine (no C-FFI in the decode graph).
+                // via the pure-Rust inflate engine (no C-FFI in the decode graph)
+                // and verify consumed length, ISIZE, and CRC32 per member.
                 loop {
                     let idx = next_ref.fetch_add(1, Ordering::Relaxed);
                     if idx >= num_members {
@@ -365,53 +383,24 @@ pub fn decompress_multi_member_parallel_to_vec(
                     }
 
                     let member = &members_ref[idx];
-                    // deflate_start is absolute offset in data; trailer is 8 bytes (CRC32+ISIZE).
-                    // Defensive bounds (fuzz-found panic, bgzf.rs OOB): a malformed member from
-                    // scan_member_boundaries_fast on crafted input can carry length < 8,
-                    // deflate_start > deflate_end, or deflate_end past the buffer — slicing
-                    // `data[deflate_start..deflate_end]` then panics ("slice index starts at N
-                    // but ends at M"). For any VALID member deflate_start <= start+length-8 <=
-                    // data.len(), so these guards are byte-transparent; a bad member flags the
-                    // error and is skipped (the had_error check below turns it into a terminal
-                    // Err, matching the inflate-failure arm).
-                    let deflate_end = match member.start.checked_add(member.length) {
-                        Some(end)
-                            if member.length >= 8
-                                && end - 8 >= member.deflate_start
-                                && end - 8 <= data.len() =>
-                        {
-                            end - 8
-                        }
-                        _ => {
-                            error_ref.store(true, Ordering::Relaxed);
-                            continue;
-                        }
-                    };
-                    let deflate_data = &data[member.deflate_start..deflate_end];
-
-                    // SAFETY: Each member writes to a disjoint region. Defensive bounds: a
-                    // malformed member's output_offset/isize could point past the output
-                    // buffer; `from_raw_parts_mut` past the allocation is UB. Valid members
-                    // satisfy output_offset + isize <= output.len() (the buffer is sized to the
-                    // sum of member ISIZEs), so this guard is byte-transparent.
-                    let out_total = unsafe { (*output_ref.0.get()).len() };
                     let out_start = member.output_offset;
                     let out_size = member.isize as usize;
                     if out_start
                         .checked_add(out_size)
-                        .is_none_or(|e| e > out_total)
+                        .is_none_or(|e| e > total_output)
                     {
                         error_ref.store(true, Ordering::Relaxed);
                         continue;
                     }
-                    let output_ptr = unsafe { (*output_ref.0.get()).as_mut_ptr() };
+                    // SAFETY: Each member writes to a disjoint `[out_start..out_start+out_size)`
+                    // region within `output`, and `output` is not accessed on any other thread
+                    // until `thread::scope` joins.
                     let out_slice = unsafe {
-                        std::slice::from_raw_parts_mut(output_ptr.add(out_start), out_size)
+                        std::slice::from_raw_parts_mut(base_ptr.as_ptr().add(out_start), out_size)
                     };
 
-                    match inflate_into(deflate_data, out_slice) {
-                        Ok(actual_out) if actual_out == out_size => {}
-                        _ => error_ref.store(true, Ordering::Relaxed),
+                    if inflate_and_verify_member(data, member, out_slice).is_err() {
+                        error_ref.store(true, Ordering::Relaxed);
                     }
                 }
             });
@@ -425,7 +414,7 @@ pub fn decompress_multi_member_parallel_to_vec(
         ));
     }
 
-    Ok(output_cell.0.into_inner())
+    Ok(output)
 }
 
 /// Parallel decompression for multi-member gzip files (pigz-style output).

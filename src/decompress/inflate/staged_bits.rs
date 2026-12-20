@@ -7,7 +7,6 @@
 
 use std::cell::RefCell;
 use std::io::{Error, ErrorKind, Result};
-use std::mem::ManuallyDrop;
 
 use super::consume_first_decode::Bits;
 
@@ -54,17 +53,21 @@ fn return_staging_box(b: StagingBox) {
 pub struct StagedBitInput<'a> {
     full: &'a [u8],
     until_bits: usize,
-    // Heap-backed: 128 KiB on the worker stack regressed x86 CLI decode
-    // (BTYPE=11 / InvalidLookback) while lib tests passed — see
-    // test_silesia_parallel_sm_mmap_fd_cli_shape vs gzippy binary.
-    // `ManuallyDrop` so the `Drop` impl can return the box to the per-thread
-    // pool instead of freeing it (suppresses the implicit field free).
-    buf: ManuallyDrop<StagingBox>,
+    // Heap-backed raw pointer (from `Box::into_raw(take_staging_box())`) rather
+    // than `ManuallyDrop<Box<...>>` so `Box`'s `Unique`/`noalias` invariant is
+    // not violated while `inner.data` borrows from this allocation. Before any
+    // write to the staging buffer (or returning the box in `Drop`), `inner.data`
+    // is cleared to `&[]` so no live shared reference aliases the write.
+    buf_ptr: *mut [u8; INPUT_STAGING_BYTES],
     buf_len: usize,
     /// Absolute byte offset in `full` where `buf[0]` lives.
     buf_base_byte: usize,
     pub(crate) inner: Bits<'a>,
 }
+
+// SAFETY: `StagedBitInput` uniquely owns the heap allocation pointed to by
+// `buf_ptr`, and `full` is a shared slice (`&'a [u8]` is `Send`).
+unsafe impl Send for StagedBitInput<'_> {}
 
 impl<'a> StagedBitInput<'a> {
     pub fn with_until_bits(full: &'a [u8], bit_offset: usize, until_bits: usize) -> Result<Self> {
@@ -81,7 +84,7 @@ impl<'a> StagedBitInput<'a> {
             // Reused from a per-thread pool; `buf_len = 0` forces the first
             // `reload_at_bit` below to fully overwrite the recycled bytes
             // before any read (the skip-memcpy fast path requires buf_len > 0).
-            buf: ManuallyDrop::new(take_staging_box()),
+            buf_ptr: Box::into_raw(take_staging_box()),
             buf_len: 0,
             buf_base_byte: 0,
             inner: Bits::new(&[]),
@@ -118,7 +121,10 @@ impl<'a> StagedBitInput<'a> {
     /// Absolute bit position of the next bit to consume.
     #[inline]
     pub fn bit_position(&self) -> usize {
-        let unread = (self.inner.bitsleft as u8).min(64) as isize;
+        let b = self.inner.bitsleft as u8;
+        // Underflow (`b > 64`) means we consumed past available bits; treat as
+        // 0 unread bits rather than clamping to 64 (which would rewind 8 bytes).
+        let unread = if b > 64 { 0 } else { b as isize };
         let rel = (self.inner.pos as isize) * 8 - unread;
         let abs = (self.buf_base_byte as isize) * 8 + rel;
         abs.max(0) as usize
@@ -236,13 +242,22 @@ impl<'a> StagedBitInput<'a> {
             return Ok(());
         }
         let max_bytes = (until_byte - next_base).min(INPUT_STAGING_BYTES);
-        self.buf[..max_bytes].copy_from_slice(&self.full[next_base..next_base + max_bytes]);
-        if max_bytes < INPUT_STAGING_BYTES {
-            self.buf[max_bytes..].fill(0);
+        // Drop any shared reference into `buf_ptr` before writing to it.
+        self.inner.data = &[];
+        unsafe {
+            let base = self.buf_ptr as *mut u8;
+            core::ptr::copy_nonoverlapping(self.full.as_ptr().add(next_base), base, max_bytes);
+            if max_bytes < INPUT_STAGING_BYTES {
+                core::ptr::write_bytes(base.add(max_bytes), 0, INPUT_STAGING_BYTES - max_bytes);
+            }
         }
         self.buf_len = max_bytes;
         self.buf_base_byte = next_base;
-        let slice: &'a [u8] = unsafe { std::mem::transmute(&self.buf[..self.buf_len]) };
+        // SAFETY: `buf_ptr` is uniquely owned by `self`, initialized for
+        // `INPUT_STAGING_BYTES`, and `inner.data` is cleared before any future
+        // write or `Drop`.
+        let slice: &'a [u8] =
+            unsafe { core::slice::from_raw_parts(self.buf_ptr as *const u8, self.buf_len) };
         self.inner.data = slice;
         self.inner.pos = 0;
         Ok(())
@@ -264,9 +279,9 @@ impl<'a> StagedBitInput<'a> {
             return Ok(());
         }
 
-        // Reconstruct reader state from the full input oracle so reload is
-        // bit-identical to direct `Bits` at the same absolute position.
-        let oracle = Bits::at_bit_offset(self.full, bit_pos);
+        // Reconstruct reader state from the capped input slice `&self.full[..until_byte]`
+        // so `oracle.pos` never overshoots `until_byte` when `until_byte - start_byte <= 6`.
+        let oracle = Bits::at_bit_offset(&self.full[..until_byte], bit_pos);
         let rel_pos = oracle.pos.saturating_sub(start_byte);
 
         // Skip the 128 KiB memcpy when the window is already anchored at
@@ -276,7 +291,8 @@ impl<'a> StagedBitInput<'a> {
             && self.buf_len > 0
             && rel_pos.saturating_add(8) <= self.buf_len
         {
-            let slice: &'a [u8] = unsafe { std::mem::transmute(&self.buf[..self.buf_len]) };
+            let slice: &'a [u8] =
+                unsafe { core::slice::from_raw_parts(self.buf_ptr as *const u8, self.buf_len) };
             self.inner = Bits {
                 data: slice,
                 pos: rel_pos,
@@ -287,25 +303,31 @@ impl<'a> StagedBitInput<'a> {
         }
 
         let max_bytes = (until_byte - start_byte).min(INPUT_STAGING_BYTES);
-        self.buf[..max_bytes].copy_from_slice(&self.full[start_byte..start_byte + max_bytes]);
-        // Pad tail: branchless `Bits::refill` may read up to 7 bytes past the
-        // last logical input byte when `pos` is near `buf_len`.
-        if max_bytes < INPUT_STAGING_BYTES {
-            self.buf[max_bytes..].fill(0);
-        }
-        self.buf_len = max_bytes;
-        self.buf_base_byte = start_byte;
-
-        if rel_pos > self.buf_len {
+        if rel_pos > max_bytes {
             return Err(Error::new(
                 ErrorKind::InvalidInput,
                 "staging reload window does not cover oracle byte position",
             ));
         }
 
-        // SAFETY: `inner` only reads `buf` while we own it; reload reconstructs
-        // `inner` before any caller can hold an aliasing `&[u8]`.
-        let slice: &'a [u8] = unsafe { std::mem::transmute(&self.buf[..self.buf_len]) };
+        // Drop any shared reference into `buf_ptr` before writing to it.
+        self.inner.data = &[];
+        unsafe {
+            let base = self.buf_ptr as *mut u8;
+            core::ptr::copy_nonoverlapping(self.full.as_ptr().add(start_byte), base, max_bytes);
+            // Pad tail: branchless `Bits::refill` may read up to 7 bytes past the
+            // last logical input byte when `pos` is near `buf_len`.
+            if max_bytes < INPUT_STAGING_BYTES {
+                core::ptr::write_bytes(base.add(max_bytes), 0, INPUT_STAGING_BYTES - max_bytes);
+            }
+        }
+        self.buf_len = max_bytes;
+        self.buf_base_byte = start_byte;
+
+        // SAFETY: `buf_ptr` is uniquely owned by `self` and `inner.data` is
+        // cleared before any future write or `Drop`.
+        let slice: &'a [u8] =
+            unsafe { core::slice::from_raw_parts(self.buf_ptr as *const u8, self.buf_len) };
         self.inner = Bits {
             data: slice,
             pos: rel_pos,
@@ -318,15 +340,10 @@ impl<'a> StagedBitInput<'a> {
 
 impl Drop for StagedBitInput<'_> {
     fn drop(&mut self) {
-        // Return the 128 KiB staging box to the per-thread pool instead of
-        // freeing it. `inner.data` transmutes a slice into `buf`; after this
-        // point `inner` is never read again (we are dropping), so moving `buf`
-        // out is sound. `Bits` holds only a shared ref (no Drop), so the
-        // dangling slice in `self.inner` is inert.
-        // SAFETY: `buf` is `ManuallyDrop`, so taking it here is the box's only
-        // destructor path — no implicit field free runs afterward, so there is
-        // no double free.
-        let b: StagingBox = unsafe { ManuallyDrop::take(&mut self.buf) };
+        // Clear `inner.data` first so no shared reference aliases `buf_ptr`
+        // when reconstructing `Box` to return it to the per-thread pool.
+        self.inner.data = &[];
+        let b: StagingBox = unsafe { Box::from_raw(self.buf_ptr) };
         return_staging_box(b);
     }
 }
@@ -486,10 +503,10 @@ mod tests {
             }
             let mut staged = StagedBitInput::with_until_bits(&deflate, bit_pos, until).unwrap();
             let oracle = Bits::at_bit_offset(&deflate, bit_pos);
-            let buf_snapshot: Vec<u8> = staged.buf.to_vec();
+            let buf_snapshot: Vec<u8> = unsafe { (&*staged.buf_ptr).to_vec() };
             staged.reload_at_bit(bit_pos).unwrap();
             assert_eq!(
-                staged.buf.as_slice(),
+                unsafe { (&*staged.buf_ptr).as_slice() },
                 buf_snapshot.as_slice(),
                 "memcpy at bit_pos {bit_pos}"
             );
