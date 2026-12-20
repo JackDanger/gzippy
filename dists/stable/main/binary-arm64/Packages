@@ -1,17 +1,17 @@
 Package: gzippy
-Version: 1.1.1-1
+Version: 1.1.2-1
 Architecture: arm64
 Maintainer: Jack Danger <github@jackdanger.com>
-Installed-Size: 1853
+Installed-Size: 1881
 Depends: libc6 (>= 2.34), libgcc-s1 (>= 4.2)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy_1.1.1-1_arm64.deb
-Size: 764554
-SHA256: cc1dd2faf97a396be33a260e2bd386504e719ea21080ea2dfc2a02ba00f640d9
-SHA1: f22a5c40222da9d75580a82fd8bc3126edfc9275
-MD5sum: b731aa56c7ee61acbdf9959ee81f1f38
+Filename: pool/main/g/gzippy/gzippy_1.1.2-1_arm64.deb
+Size: 778272
+SHA256: 042d03b033daba1579f76d1462f30f963f9d258b969d93d5371128ceeed04f03
+SHA1: ea84fb204307280fb0e5078a840dd0366db7312b
+MD5sum: 216f09801323a32a0b6de59d1ae1e68b
 Description: The fastest parallel gzip
  Gzippy is a high-performance parallel gzip implementation written in Rust.
  It beats gzip and pigz by leveraging multiple CPU cores, SIMD instructions,
@@ -27,19 +27,19 @@ Description: The fastest parallel gzip
 
 Package: gzippy-replace-gzip
 Source: gzippy
-Version: 1.1.1-1
+Version: 1.1.2-1
 Architecture: all
 Maintainer: Jack Danger <github@jackdanger.com>
 Installed-Size: 9
-Depends: gzippy (>= 1.1.1-1)
+Depends: gzippy (>= 1.1.2-1)
 Homepage: https://github.com/jackdanger/gzippy
 Priority: optional
 Section: utils
-Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.1.1-1_all.deb
-Size: 2662
-SHA256: 2f4e7b5bfddbe79a6b690146956bf3b37aa03aa33a3d0ef21b1435b7d8df943f
-SHA1: 573a1509b832ab4a16c75822b6f508c8d6357448
-MD5sum: b66f6b44a88bacc3db08aa1318bbcfc1
+Filename: pool/main/g/gzippy/gzippy-replace-gzip_1.1.2-1_all.deb
+Size: 2650
+SHA256: 7ec5c9422da06bcd3b845347d4f9fe389df4ce27f08d53de9efeb26e961a6295
+SHA1: 7d1b9608158d342a412b791cd099d3a848b73d25
+MD5sum: 43004b35a212897c718cabc8980b4fae
 Description: Transitional package — gzippy now replaces gzip automatically
  This is a no-op transitional package. As of gzippy 0.1.6, installing the
  gzippy package automatically diverts /usr/bin/gzip, /usr/bin/gunzip, and
