@@ -61,20 +61,13 @@ pub const KNOWN_GZIP_SUFFIXES: [&str; 7] = [".gz", ".z", ".taz", ".tgz", "-gz", 
 /// tail buffer) and never matches right after a path separator
 /// (gzip.c:1006-1008).
 pub fn known_gzip_suffix<'a>(name: &'a str, ours: &str) -> Option<&'a str> {
-    let mut candidates: Vec<&str> = Vec::with_capacity(1 + KNOWN_GZIP_SUFFIXES.len());
-    candidates.push(ours);
-    for s in KNOWN_GZIP_SUFFIXES {
-        if s != ours {
-            candidates.push(s);
-        }
-    }
-    for suf in candidates {
-        let slen = name.len();
-        if slen > suf.len() // C "slen > s": name longer than the suffix
-            && !name[..slen - suf.len()].ends_with('/') // PATH_SEP guard
-            && name[slen - suf.len()..].eq_ignore_ascii_case(suf)
-        {
-            return Some(&name[slen - suf.len()..]);
+    for suf in std::iter::once(ours).chain(KNOWN_GZIP_SUFFIXES) {
+        // A candidate byte length may land inside a UTF-8 character.
+        let Some((stem, tail)) = name.split_at_checked(name.len().saturating_sub(suf.len())) else {
+            continue;
+        };
+        if !stem.is_empty() && !stem.ends_with('/') && tail.eq_ignore_ascii_case(suf) {
+            return Some(tail);
         }
     }
     None
@@ -321,45 +314,17 @@ pub fn detect_format_from_file(path: &Path) -> Option<crate::format::Compression
     None
 }
 
-pub fn is_compressed_file(path: &Path) -> bool {
-    detect_format_from_file(path).is_some()
-}
-
-pub fn strip_compression_extension(path: &Path) -> std::path::PathBuf {
-    let mut result = path.to_path_buf();
-
-    // Handle special suffix mappings first
-    if let Some(ext) = path.extension() {
-        if let Some(ext_str) = ext.to_str() {
-            match ext_str.to_lowercase().as_str() {
-                // .tgz → .tar, .taz → .tar (standard gzip convention)
-                "tgz" | "taz" => {
-                    result.set_extension("tar");
-                    return result;
-                }
-                _ => {}
-            }
-            if crate::format::CompressionFormat::from_extension(ext_str).is_some() {
-                result.set_extension("");
-            }
-        }
+/// Use the same suffix precedence for listing and extraction.
+pub fn gzip_output_name(input: &str, suffix: &str) -> String {
+    let Some(tail) = known_gzip_suffix(input, suffix) else {
+        return input.to_owned();
+    };
+    let stem = &input[..input.len() - tail.len()];
+    if tail.eq_ignore_ascii_case(".tgz") || tail.eq_ignore_ascii_case(".taz") {
+        format!("{stem}.tar")
+    } else {
+        stem.to_owned()
     }
-
-    // Also handle -gz, -z, _z suffixes (e.g., file-gz → file)
-    if result == path.to_path_buf() {
-        if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
-            let lower = name.to_lowercase();
-            for suffix in &["-gz", "-z", "_z"] {
-                if lower.ends_with(suffix) {
-                    let new_name = &name[..name.len() - suffix.len()];
-                    result.set_file_name(new_name);
-                    return result;
-                }
-            }
-        }
-    }
-
-    result
 }
 
 /// gzip's real exit-code precedence, established by execution (gzip 1.14):
@@ -465,4 +430,56 @@ pub fn mmap_stdin_regular_from_start() -> Option<memmap2::Mmap> {
     })();
     std::mem::forget(f);
     result
+}
+
+/// Input bytes backed either by a read-only mmap (regular files) or an owned
+/// heap buffer (FIFOs, character devices, process substitutions).
+pub enum InputBytes {
+    Mapped(memmap2::Mmap),
+    Owned(Vec<u8>),
+}
+
+impl std::ops::Deref for InputBytes {
+    type Target = [u8];
+
+    #[inline]
+    fn deref(&self) -> &[u8] {
+        match self {
+            InputBytes::Mapped(m) => &m[..],
+            InputBytes::Owned(v) => &v[..],
+        }
+    }
+}
+
+/// Map a regular file or read a non-regular file (FIFO, char device, pipe)
+/// into memory. Clears `O_NONBLOCK` before reading a non-regular fd opened by
+/// `open_gzip_input`.
+pub fn read_or_mmap_input(
+    mut file: fs::File,
+    istat: &fs::Metadata,
+) -> Result<InputBytes, GzippyError> {
+    if istat.is_file() {
+        // SAFETY: read-only mapping of a regular file not mutated by gzippy.
+        if let Ok(mmap) = unsafe { memmap2::Mmap::map(&file) } {
+            let _ = mmap.advise(memmap2::Advice::Sequential);
+            return Ok(InputBytes::Mapped(mmap));
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::io::AsRawFd;
+        let fd = file.as_raw_fd();
+        // SAFETY: fcntl F_GETFL/F_SETFL on an owned valid fd.
+        unsafe {
+            let flags = libc::fcntl(fd, libc::F_GETFL);
+            if flags >= 0 && (flags & libc::O_NONBLOCK) != 0 {
+                let _ = libc::fcntl(fd, libc::F_SETFL, flags & !libc::O_NONBLOCK);
+            }
+        }
+    }
+    use std::io::Read;
+    let mut buf = Vec::new();
+    file.read_to_end(&mut buf)
+        .map_err(|e| GzippyError::os(&e))?;
+    Ok(InputBytes::Owned(buf))
 }

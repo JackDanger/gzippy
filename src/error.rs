@@ -83,21 +83,7 @@ impl GzippyError {
     /// NOT Rust's `No such file or directory (os error 2)` rendering.
     pub fn os(e: &io::Error) -> Self {
         let text = match e.raw_os_error() {
-            Some(code) => {
-                // SAFETY: `strerror` always accepts an arbitrary errno value;
-                // glibc maps unknown codes to a thread-local "Unknown error N"
-                // string that stays valid long enough for this copy.
-                let raw = unsafe { libc::strerror(code) };
-                if raw.is_null() {
-                    e.to_string()
-                } else {
-                    // SAFETY: checked non-null above; NUL-terminated and valid
-                    // until the next strerror call.
-                    unsafe { std::ffi::CStr::from_ptr(raw) }
-                        .to_string_lossy()
-                        .into_owned()
-                }
-            }
+            Some(code) => strerror_thread_safe(code).unwrap_or_else(|| e.to_string()),
             None => e.to_string(), // non-OS io::Error; best effort
         };
         GzippyError::Sys(text)
@@ -136,3 +122,21 @@ impl GzippyError {
 }
 
 pub type GzippyResult<T> = Result<T, GzippyError>;
+
+/// Thread-safe errno-to-string lookup using `strerror_r`.
+#[cfg(unix)]
+fn strerror_thread_safe(code: i32) -> Option<String> {
+    let mut buf = [0u8; 256];
+    let rc = unsafe { libc::strerror_r(code, buf.as_mut_ptr() as *mut libc::c_char, buf.len()) };
+    if rc == 0 {
+        let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+        Some(String::from_utf8_lossy(&buf[..nul]).into_owned())
+    } else {
+        None
+    }
+}
+
+#[cfg(not(unix))]
+fn strerror_thread_safe(_code: i32) -> Option<String> {
+    None
+}

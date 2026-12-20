@@ -53,8 +53,7 @@ use crate::decompress::format::{
 use crate::error::{GzippyError, GzippyResult};
 use crate::format::CompressionFormat;
 use crate::utils::{
-    copy_stat, create_output_file, debug_enabled, is_same_file, output_occupied,
-    strip_compression_extension,
+    copy_stat, create_output_file, debug_enabled, gzip_output_name, is_same_file, output_occupied,
 };
 
 const STREAM_BUFFER_SIZE: usize = 1024 * 1024;
@@ -172,11 +171,11 @@ pub fn decompress_file(filename: &str, args: &GzippyArgs) -> GzippyResult<i32> {
             }
         }
     }
-    let mmap = unsafe { Mmap::map(&input_file).map_err(|e| GzippyError::os(&e))? };
-    let _ = mmap.advise(memmap2::Advice::Sequential);
+    let mmap = crate::utils::read_or_mmap_input(input_file, &istat)?;
 
-    let is_compressed =
-        mmap.len() >= 2 && ((mmap[0] == 0x1f && mmap[1] == 0x8b) || mmap[0] == 0x78);
+    let is_gzip = mmap.len() >= 2 && mmap[0] == 0x1f && mmap[1] == 0x8b;
+    let is_zlib = crate::compress::zlib_container::is_zlib_stream(&mmap);
+    let is_compressed = is_gzip || is_zlib;
 
     // gzip.c:1461-1462: force + to_stdout passes the input through unchanged.
     if args.force && args.stdout && !is_compressed {
@@ -360,7 +359,8 @@ pub fn decompress_file(filename: &str, args: &GzippyArgs) -> GzippyResult<i32> {
                         .map(|m| filetime::FileTime::from_unix_time(m as i64, 0));
                     copy_stat(&istat, f, header_mtime);
                     if args.synchronous {
-                        let _ = f.sync_all();
+                        // Preserve the source if delayed writes failed.
+                        f.sync_all()?;
                     }
                 }
             }
@@ -420,7 +420,7 @@ pub fn decompress_stdin(args: &GzippyArgs) -> GzippyResult<i32> {
     // -f copies the bytes through unchanged (gzip.c:1461-1462, `work = copy`)
     // and exits 0.
     let is_gzip = input_data.len() >= 2 && input_data[0] == 0x1f && input_data[1] == 0x8b;
-    let is_zlib = input_data.len() >= 2 && input_data[0] == 0x78;
+    let is_zlib = crate::compress::zlib_container::is_zlib_stream(input_data);
 
     if args.force && !is_gzip && !is_zlib {
         let stdout = stdout();
@@ -553,16 +553,23 @@ fn decompress_directory(dirname: &str, args: &GzippyArgs) -> GzippyResult<i32> {
     let mut exit_code = 0;
     // Same treat_dir contract as compress_directory (see the comment there):
     // every readdir entry flows through — here gated by the archive-suffix
-    // convention (is_compressed_file is extension-only, never opening the
+    // convention (known_gzip_suffix checks names only, never opening the
     // path, so dangling links stay safe) — and a symlink INTO an archive is
     // therefore handed to decompress_file and refused with open's ELOOP
     // (ERROR class), like gzip's -r, instead of being silently skipped.
     for entry in WalkDir::new(dirname) {
         let entry = entry?;
         let path = entry.path();
-        if !entry.file_type().is_dir() && crate::utils::is_compressed_file(path) {
-            let path_str = path.to_string_lossy();
-            match decompress_file(&path_str, args) {
+        if !entry.file_type().is_dir() {
+            let Some(path_str) = path.to_str() else {
+                eprintln!("gzippy: {}: non-UTF-8 path -- skipped", path.display());
+                exit_code = 1;
+                continue;
+            };
+            if crate::utils::known_gzip_suffix(path_str, &args.suffix).is_none() {
+                continue;
+            }
+            match decompress_file(path_str, args) {
                 Ok(code) => {
                     // gzip's WARN-escalation ledger (gzip.h:263-264), same
                     // rule as the top-level file loop: ERROR (1) wins
@@ -580,9 +587,9 @@ fn decompress_directory(dirname: &str, args: &GzippyArgs) -> GzippyResult<i32> {
     Ok(exit_code)
 }
 
-/// Dispatch a memory-mapped buffer to the correct decompressor.
+/// Dispatch an input buffer to the correct decompressor.
 fn decompress_to_writer<W: Write>(
-    mmap: &Mmap,
+    mmap: &[u8],
     writer: &mut W,
     out_fd: Option<i32>,
     format: CompressionFormat,
@@ -601,9 +608,9 @@ fn decompress_to_writer<W: Write>(
             // so the ~16 MiB `is_likely_multi_member` walk is not repeated inside
             // `classify_gzip`. `raw_multi` is the bare scan; `multi` keeps the existing
             // bgzf-exclusive routing semantics.
-            let bgzf_markers = has_bgzf_markers(&mmap[..]);
-            let bgzf = bgzf_markers && crate::decompress::bgzf::gz_coverage_is_pure(&mmap[..]);
-            let raw_multi = is_likely_multi_member(&mmap[..]);
+            let bgzf_markers = has_bgzf_markers(mmap);
+            let bgzf = bgzf_markers && crate::decompress::bgzf::gz_coverage_is_pure(mmap);
+            let raw_multi = is_likely_multi_member(mmap);
             let multi = raw_multi;
             let can_parallelize = args.processes > 1 && (bgzf || multi);
 
@@ -621,16 +628,16 @@ fn decompress_to_writer<W: Write>(
             if bgzf {
                 let threads = if can_parallelize { args.processes } else { 1 };
                 let bytes =
-                    crate::decompress::bgzf::decompress_bgzf_parallel(&mmap[..], writer, threads)?;
+                    crate::decompress::bgzf::decompress_bgzf_parallel(mmap, writer, threads)?;
                 Ok(bytes)
             } else if can_parallelize {
-                let output = crate::decompress::decompress_gzip_to_vec(&mmap[..], args.processes)?;
+                let output = crate::decompress::decompress_gzip_to_vec(mmap, args.processes)?;
                 let len = output.len() as u64;
                 writer.write_all(&output)?;
                 Ok(len)
             } else {
                 crate::decompress::decompress_single_member_fd_prescanned(
-                    &mmap[..],
+                    mmap,
                     writer,
                     out_fd,
                     args.processes,
@@ -640,7 +647,7 @@ fn decompress_to_writer<W: Write>(
                 )
             }
         }
-        CompressionFormat::Zlib => crate::decompress::decompress_zlib_turbo(&mmap[..], writer),
+        CompressionFormat::Zlib => crate::decompress::decompress_zlib_turbo(mmap, writer),
     }
 }
 
@@ -675,25 +682,7 @@ fn get_output_filename(input_path: &Path, args: &GzippyArgs, data: &[u8]) -> std
             return output;
         }
     }
-    if args.suffix != ".gz" {
-        let suffix = args.suffix.trim_start_matches('.');
-        if let Some(name) = input_path.file_name().and_then(|n| n.to_str()) {
-            let lower = name.to_lowercase();
-            let suffix_with_dot = format!(".{}", suffix);
-            if lower.ends_with(&suffix_with_dot) {
-                let mut output = input_path.to_path_buf();
-                output.set_file_name(&name[..name.len() - suffix_with_dot.len()]);
-                return output;
-            }
-        }
-    }
-    let mut output_path = strip_compression_extension(input_path);
-    if output_path == input_path {
-        output_path = input_path.to_path_buf();
-        let current_name = output_path.file_name().unwrap().to_str().unwrap();
-        output_path.set_file_name(format!("{}.out", current_name));
-    }
-    output_path
+    gzip_output_name(&input_path.to_string_lossy(), &args.suffix).into()
 }
 
 fn print_stats(

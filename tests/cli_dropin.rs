@@ -1072,3 +1072,38 @@ fn trailing_padding_or_garbage_after_member_decodes() {
         }
     }
 }
+
+#[test]
+fn unicode_name_and_custom_suffix_roundtrip() {
+    let d = tempdir();
+    for (name, suffix) in [("a🦀", ".gz"), ("report", "xyz"), ("notes", "..pack")] {
+        write_file(d.path(), name, b"original bytes");
+        let archive = format!("{name}{suffix}");
+        for args in [vec!["-S", suffix, name], vec!["-d", "-S", suffix, &archive]] {
+            let out = run(d.path(), &args);
+            assert!(
+                out.status.success(),
+                "{args:?}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        assert_eq!(fs::read(d.path().join(name)).unwrap(), b"original bytes");
+    }
+}
+
+#[test]
+fn recursive_decompression_recognizes_non_extension_suffixes() {
+    let d = tempdir();
+    for suffix in ["-gz", "_z", "xyz"] {
+        write_file(d.path(), "report", b"payload");
+        let out = run(d.path(), &["-S", suffix, "report"]);
+        assert!(out.status.success());
+        let out = run(d.path(), &["-dr", "-S", "xyz", "."]);
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(fs::read(d.path().join("report")).unwrap(), b"payload");
+    }
+}

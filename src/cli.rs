@@ -179,10 +179,12 @@ impl GzippyArgs {
                     "--force" => args.force = true,
                     "--quiet" | "--silent" => {
                         args.quiet = true;
+                        args.verbose = false;
                         args.verbosity = 0;
                     }
                     "--verbose" => {
                         args.verbose = true;
+                        args.quiet = false;
                         args.verbosity = 2;
                     }
                     "--recursive" => args.recursive = true,
@@ -319,6 +321,9 @@ impl GzippyArgs {
                             || arg == "--suffix"
                             || arg == "--comment"
                             || arg == "--alias"
+                            || arg == "--seek"
+                            || arg == "--index-file"
+                            || arg == "--index-interval"
                             || arg == "--zopfli-iterations"
                             || arg == "--block-split-max"
                             || (cfg!(feature = "l1-tune") && arg == "--tune")
@@ -354,6 +359,23 @@ impl GzippyArgs {
                                 "--suffix" => args.suffix = value.to_string(),
                                 "--comment" => args.comment = Some(value.to_string()),
                                 "--alias" => args.alias = Some(value.to_string()),
+                                "--seek" => {
+                                    args.seek = Some(value.parse::<u64>().map_err(|_| {
+                                        GzippyError::invalid_argument(format!(
+                                            "Invalid seek offset: {}",
+                                            value
+                                        ))
+                                    })?)
+                                }
+                                "--index-file" => args.index_file = Some(value.to_string()),
+                                "--index-interval" => {
+                                    args.index_interval = value.parse().map_err(|_| {
+                                        GzippyError::invalid_argument(format!(
+                                            "Invalid index interval: {}",
+                                            value
+                                        ))
+                                    })?
+                                }
                                 "--zopfli-iterations" => {
                                     args.zopfli_iterations = Some(value.parse().map_err(|_| {
                                         GzippyError::invalid_argument(format!(
@@ -405,11 +427,13 @@ impl GzippyArgs {
                         'f' => args.force = true,
                         'q' => {
                             args.quiet = true;
+                            args.verbose = false;
                             args.verbosity = 0;
                         }
                         'v' => {
                             args.verbose = true;
-                            args.verbosity += 1;
+                            args.quiet = false;
+                            args.verbosity = args.verbosity.saturating_add(1);
                         }
                         'r' => args.recursive = true,
                         'i' => args.independent = true,
@@ -551,6 +575,22 @@ impl GzippyArgs {
         if args.block_size < 1024 {
             return Err(GzippyError::InvalidBlockSize(
                 "Block size must be at least 1K".to_string(),
+            ));
+        }
+
+        if let Some(iters) = args.zopfli_iterations {
+            if iters == 0 || iters > i32::MAX as u32 {
+                return Err(GzippyError::invalid_argument(format!(
+                    "Invalid zopfli iterations: {} (must be 1..={})",
+                    iters,
+                    i32::MAX
+                )));
+            }
+        }
+
+        if args.index_interval == 0 {
+            return Err(GzippyError::invalid_argument(
+                "Index interval must be at least 1 byte".to_string(),
             ));
         }
 
