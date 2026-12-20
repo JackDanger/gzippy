@@ -70,6 +70,16 @@
 
 use std::io;
 
+#[cfg(not(feature = "danger"))]
+fn last_os_error() -> io::Error {
+    io::Error::last_os_error()
+}
+
+#[cfg(feature = "danger")]
+fn last_os_error() -> io::Error {
+    io::Error::from(io::ErrorKind::Other)
+}
+
 /// Maximum iovecs per `writev`/`vmsplice` call. Vendor batches at
 /// `IOV_MAX` (FileUtils.hpp:769). We query `_SC_IOV_MAX` and fall back
 /// to the common 1024.
@@ -132,7 +142,7 @@ pub fn writev_all_to_fd(fd: i32, iovs: &mut [libc::iovec]) -> io::Result<()> {
         let written =
             unsafe { libc::writev(fd, iovs.as_ptr().add(idx), segment_count as libc::c_int) };
         if written < 0 {
-            let err = io::Error::last_os_error();
+            let err = last_os_error();
             if err.kind() == io::ErrorKind::Interrupted {
                 continue;
             }
@@ -331,7 +341,7 @@ pub mod splice {
                     )
                 };
                 if written < 0 {
-                    let err = io::Error::last_os_error();
+                    let err = last_os_error();
                     if err.kind() == io::ErrorKind::Interrupted {
                         continue;
                     }
@@ -368,7 +378,10 @@ pub mod splice {
         /// (vendor :667-668; enforced by `len() > 1`).
         fn account(&mut self, owner: Box<dyn Any + Send>, bytes: usize) {
             self.total_spliced_bytes += bytes;
+            #[cfg(not(feature = "danger"))]
             let id = owner.as_ref() as *const dyn Any as *const ();
+            #[cfg(feature = "danger")]
+            let id = std::ptr::null::<()>();
             // Coalesce consecutive splices of the SAME owner (vendor
             // :661-665). Our chunk path splices one owner per call so
             // this rarely fires, but keep it faithful.
