@@ -1,4 +1,4 @@
-from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌
 from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff
 from std.Bool use Bool, cond, false, true, true≢false
 from std.Logic use ◌≢◌

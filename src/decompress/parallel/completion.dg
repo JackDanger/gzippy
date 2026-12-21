@@ -59,6 +59,8 @@ invariant result_before_return: !premature;
 property no_lost_wake for i in 0..2: always eventually Consumer[i].done();
 
 expect [] => pass;
-expect [skip_recheck] => violates no_lost_wake;
-expect [forget_wake] => violates no_lost_wake;
+// A parked consumer has no enabled action. Without the production
+// timeout the missing notification is a terminal deadlock.
+expect [skip_recheck] => deadlock;
+expect [forget_wake] => deadlock;
 expect [announce_before_send] => violates result_before_return;

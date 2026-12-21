@@ -1,4 +1,4 @@
-from Prim.Native.Nat use ℕ, max, min, suc, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from Prim.Native.Nat use ℕ, max, min, suc, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 from native.Nat use lt_of_not-le, mod-add-div, mul-le-mul_left, mul-suc
 from std.List use List, [], ◌∷◌
 from std.Logic use ◌⊎◌
