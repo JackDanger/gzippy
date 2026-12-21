@@ -46,8 +46,9 @@ Fetch the dependencies once with `cargo fetch`. The scripts read `cfg-if`, `crc3
 crates from Cargo's registry, at the versions `Cargo.lock` pins.
 
 - `RATTLE` names a Rattle compiler.
-- `RATTLE_SOURCES` names the compiler sources at `rattle/rattle` in the Danger checkout. The LLVM build also needs that
-  checkout's `bazel-bin/library`.
+- `RATTLE_SOURCES` names `rattle/rattle` in the Danger checkout. The LLVM build
+  uses that tree's standard library, Cargo, clang 19 and LLD. It can start
+  from a clean source tree without Bazel artifacts.
 
 ```sh
 python3 danger/scripts/port.py --archless target/danger/port
@@ -68,6 +69,8 @@ cargo build --release --manifest-path target/danger/port/Cargo.toml --features p
   - `build-rattle.sh` builds with Rattle's own back end. Leave out `RELEASE=1` for a fast,
     checked build.
   - `build-llvm.sh` builds through `mir-llvm` and clang `-O3` for `x86-64-v3`.
+    Its library cache tracks both the compiler and the library sources.
+    Set `WORK` to reuse that cache across output names.
   - The `cargo build` line builds the same arch-less source with rustc. That is the speed a Danger
     release build must match.
   - Plain `cargo build --release` at the root is gzippy itself, with its SIMD and `asm!` kernels.

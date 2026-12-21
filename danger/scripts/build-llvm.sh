@@ -1,15 +1,14 @@
 #!/bin/bash
-set -uo pipefail
+set -euo pipefail
 if [ $# -ne 2 ]; then
   echo "usage: build-llvm.sh PORT_TREE OUTPUT
   Builds through Danger's LLVM path: rattle mir for each crate, then mir-llvm and clang -O3.
-  RATTLE names the compiler, RATTLE_SOURCES its checkout (with bazel-bin/library built),
-  MIR_LLVM the tools/mir-llvm directory. TARGET is x86_64 (default) or aarch64, and CPU the
+  RATTLE names the compiler, RATTLE_SOURCES its checkout, and MIR_LLVM defaults to that
+  checkout's tools/mir-llvm directory. TARGET is x86_64 (default) or aarch64, and CPU the
   target CPU: x86-64-v3 for x86_64, and armv8-a for aarch64, the baseline every arm64 Linux runs." >&2
   exit 2
 fi
 here=$(readlink -f "$(dirname "$0")")
-danger=$(dirname "$here")
 tree=$(readlink -f "$1")
 output=$(readlink -f "$(dirname "$2")")/$(basename "$2")
 : "${RATTLE:?RATTLE must name the Rattle compiler}"
@@ -20,9 +19,25 @@ work=${WORK:-$output.llvm}
 mkdir -p "$work"
 lib=core,os,access,heap,global,alloc,std
 
-cargo build --release --offline --quiet --manifest-path "$ML/Cargo.toml" --target-dir "$work/mir-llvm" || exit 1
-library=$work/library-$(sha256sum < "$RATTLE" | cut -c1-16)
-"$ML/library.sh" --rattle "$RATTLE" --sources "$S" --library "$S/bazel-bin/library" --mode release --output "$library" || exit 1
+target=${TARGET:-x86_64}
+case $target in
+  x86_64) cpu=${CPU:-x86-64-v3} ;;
+  aarch64) cpu=${CPU:-armv8-a} ;;
+  *) echo "build-llvm.sh: TARGET is x86_64 or aarch64, not $target" >&2; exit 2 ;;
+esac
+cargo build --release --locked --offline --quiet --manifest-path "$ML/Cargo.toml" --target-dir "$work/mir-llvm"
+# Match Danger's source cache. An unchanged compiler can have a new core or
+# std. Unrelated Bazel outputs in a developer's checkout may be stale.
+key=$(
+  {
+    sha256sum < "$RATTLE"
+    cd "$S/library"
+    LC_ALL=C find . -type f \( -name '*.rt' -o -name '*.rs' \) -print0 |
+      LC_ALL=C sort -z | xargs -0 sha256sum
+  } | sha256sum | cut -c1-16
+)
+library=$work/library-$key
+"$ML/library.sh" --rattle "$RATTLE" --sources "$S" --library "$library/no-bazel-library" --mode release --output "$library"
 mirs=()
 for crate in core os access heap global alloc std; do
   mirs+=("$library/$crate/$crate.rtm")
@@ -36,7 +51,7 @@ deps=()
 compile() {
   local name=$1 root=$2 edition=$3
   shift 3
-  local options=(--library-crates $lib --crate-name "$name" --edition "$name/$edition" --no-debug-assertions "$name" "${base[@]}" "${deps[@]}" "$@")
+  local options=(--target "$target-linux" --library-crates "$lib" --crate-name "$name" --edition "$name/$edition" --no-debug-assertions "$name" "${base[@]}" "${deps[@]}" "$@")
   "$RATTLE" interface "${options[@]}" --output "$work/$name.rti" --codegen-output "$work/$name.rtc" "$root" || { echo "interface $name failed" >&2; exit 1; }
   "$RATTLE" mir "${options[@]}" --output "$work/$name.rtm" "$root" || { echo "mir $name failed" >&2; exit 1; }
   mirs+=("$work/$name.rtm")
@@ -55,11 +70,5 @@ version=$(awk -F'"' '/^version = / { print $2; exit }' "$tree/Cargo.toml")
 compile gzippy "$tree/src/main.rs" 2021 "${features[@]}" \
   --env "gzippy/CARGO_PKG_VERSION=$version" --env gzippy/CARGO_PKG_NAME=gzippy --env gzippy/BUILD_FLAVOR=parallel-sm+pure
 
-target=${TARGET:-x86_64}
-case $target in
-  x86_64) cpu=${CPU:-x86-64-v3} ;;
-  aarch64) cpu=${CPU:-armv8-a} ;;
-  *) echo "build-llvm.sh: TARGET is x86_64 or aarch64, not $target" >&2; exit 2 ;;
-esac
-MIR_LLVM_REAL=$work/mir-llvm/release/mir-llvm MIR_LLVM=$here/mir-llvm-declare.sh CPU=$cpu \
+MIR_LLVM=$work/mir-llvm/release/mir-llvm CPU=$cpu \
   "$ML/compile.sh" --crate gzippy --target "$target" --output "$output" "${mirs[@]}"
