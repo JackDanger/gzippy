@@ -28,10 +28,14 @@ danger build --release --locked --bin gzippy
 python3 danger/scripts/roundtrip.py target/release/gzippy
 ```
 
-`danger` lists the models and offers a failure to replay. `danger check`
-explores their default schedules locally. `danger test` checks each expected
-outcome, including deliberate bugs. No Rattle setup is needed. Use
-`danger check --cargo` for Cargo's type checker or `danger test --cargo` for
+`danger` lists the models and offers a failure to replay. On a fresh
+install, `danger check` explores their default schedules locally.
+`danger test` checks each expected outcome, including deliberate bugs.
+If you configured Rattle or a build host, the default switches to the
+MIR explorer inside the package. For the same isolated checks as a fresh
+install, run `danger check --explorer local` and `danger test --explorer local`.
+
+Use `danger check --cargo` for Cargo's type checker or `danger test --cargo` for
 the Rust tests. The round-trip test checks both directions against Python
 gzip with one and four workers.
 
