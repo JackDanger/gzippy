@@ -1,7 +1,11 @@
-// Bounded model of the exact-key predecessor lookup in chunk_fetcher.rs.
+// Bounded model of the exact-key predecessor lookup in chunk_fetcher.dg.
 // A range-speculative chunk starts decoding later than its partition seed.
 // Both keys may have published windows. The single marker in this model
 // represents a reference to the first byte of the predecessor window.
+
+#[path = "handoff.dg"]
+mod handoff;
+pub use self::handoff::predecessor_key;
 
 param SEED: usize = 0;
 param DECODE_START: usize = 1;
@@ -20,7 +24,7 @@ proc Predecessor {
 }
 
 proc Resolve {
-    let key: usize = if use_partition_seed { SEED } else { DECODE_START };
+    let key: usize = if use_partition_seed { SEED } else { predecessor_key(SEED, DECODE_START) };
     let byte = load windows[key] until |value| value < MARKER;
     if !publish_marker {
         store output = byte;

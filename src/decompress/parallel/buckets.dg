@@ -1,0 +1,12 @@
+use std::collections::{BTreeMap, VecDeque};
+
+/// Pop the oldest task from the lowest-numbered non-empty priority bucket.
+#[inline]
+pub fn first_pending_task<T>(tasks: &mut BTreeMap<i32, VecDeque<T>>) -> Option<T> {
+    for queue in tasks.values_mut() {
+        if let Some(task) = queue.pop_front() {
+            return Some(task);
+        }
+    }
+    None
+}

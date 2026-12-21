@@ -1,18 +1,24 @@
-// Bounded model of priority dispatch in thread_pool.rs. Three jobs are
+// Bounded model of priority dispatch in thread_pool.dg. Three jobs are
 // queued, with jobs 0 and 1 in the same priority bucket, ahead of job 2.
 // The queue lock serializes dispatch. Jobs complete outside the lock,
 // so dispatch order does not constrain completion order.
 
-use std::collections::{BTreeMap, VecDeque};
+#[path = "buckets.dg"]
+mod buckets;
+pub use self::buckets::first_pending_task;
 
-/// Pop the oldest task from the lowest-numbered non-empty priority bucket.
-pub fn first_pending_task<T>(tasks: &mut BTreeMap<i32, VecDeque<T>>) -> Option<T> {
-    for queue in tasks.values_mut() {
-        if let Some(task) = queue.pop_front() {
-            return Some(task);
-        }
-    }
-    None
+// Materialize the bounded pending set in the same priority queue used by
+// the decoder. The production pop, including its FIFO tie-break, decides.
+fn dispatch(a: bool, b: bool, c: bool) -> usize {
+    let mut tasks = std::collections::BTreeMap::new();
+    let mut high = std::collections::VecDeque::new();
+    let mut low = std::collections::VecDeque::new();
+    if a { high.push_back(0); }
+    if b { high.push_back(1); }
+    if c { low.push_back(2); }
+    tasks.insert(-1, high);
+    tasks.insert(5, low);
+    first_pending_task(&mut tasks).unwrap()
 }
 
 param JOBS: usize = 3;
@@ -32,9 +38,7 @@ proc Worker[w in 0..JOBS] {
                 job -= 1;
             }
         } else {
-            while !queue[job] {
-                job += 1;
-            }
+            job = dispatch(queue[0], queue[1], queue[2]);
         }
         aux {
             if (job > 0 && queue[0]) || (job > 1 && queue[1]) {

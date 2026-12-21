@@ -1,5 +1,5 @@
 // Bounded reorder-window coordination for gzippy's pigz-style parallel compression scheduler
-// (`src/infra/scheduler.rs`).
+// (`src/infra/scheduler.dg`).
 //
 // N worker threads claim blocks via `next_block` and write compressed output into a reusable
 // ring of `window` slots (`slot = block_idx % window`). A dedicated writer thread splices blocks
@@ -7,10 +7,10 @@
 //
 // The bounded model uses sequentially consistent atomics. The scheduler's native
 // acquire/release operations and I/O are outside this model. The production
-// scheduler calls the sizing and slot-availability helpers below.
+// scheduler calls the same helper functions from ring.dg that we call here.
 //
 // Check the model directly:
-//   ~/www/danger/danger test src/infra/reorder_window.dg
+//   danger test src/infra/reorder_window.dg
 
 param WORKERS: usize = 2;
 param BLOCKS: usize = 2;
@@ -20,23 +20,9 @@ variant no_window_wait;
 variant inject_write_error;
 variant skip_cancel_on_error;
 
-/// Spin iterations before yielding in the scheduler's wait loops.
-pub const SPINS_BEFORE_YIELD: u32 = 64;
-
-/// Size of the bounded reorder window: how many compressed blocks may be in flight.
-/// Two spare slots leave the worker holding the next ordered block able to publish it,
-/// so the writer cannot be starved by a full ring.
-#[inline]
-pub fn reorder_window_for(num_threads: usize, num_blocks: usize) -> usize {
-    num_threads.saturating_add(2).min(num_blocks)
-}
-
-/// Whether the ring slot for `block_idx` has been released by the writer and is safe for
-/// a worker to write into without racing against an earlier block's splice.
-#[inline]
-pub fn slot_available(block_idx: usize, window: usize, blocks_written: usize) -> bool {
-    block_idx < window || block_idx.saturating_sub(blocks_written) < window
-}
+#[path = "ring.dg"]
+mod ring;
+pub use self::ring::{released_count, reorder_window_for, slot_available, useful_workers, SPINS_BEFORE_YIELD};
 
 #[derive(Clone, Copy)]
 enum SlotEvent {
@@ -201,7 +187,7 @@ proc Writer {
             announce(SlotEvent::WriterRelease(s));
         }
         store slot_ready[s] = false;
-        fetch blocks_written += 1;
+        store blocks_written = released_count(block_idx);
         block_idx += 1;
     }
 }
@@ -209,6 +195,7 @@ proc Writer {
 invariant no_slot_race: !slot_race;
 invariant slot_lifecycle: !SlotLifecycle.race_seen;
 invariant ordered_writes: order_ok && blocks_written <= BLOCKS;
+invariant release_after_splice: blocks_written <= expected_next_write;
 
 property writer_finishes: always eventually Writer[0].done();
 property workers_finish for w in 0..WORKERS: always eventually Worker[w].done();

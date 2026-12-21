@@ -25,26 +25,14 @@ fn is_debug_enabled() -> bool {
     std::env::var("GZIPPY_DEBUG").is_ok_and(|v| v == "1" || v == "true")
 }
 
-/// Size of the bounded reorder window: how many compressed blocks may be in flight.
-///
-/// It depends on workers, never input length. Two spare slots leave the worker
-/// holding the next ordered block able to publish it, so the writer cannot be
-/// starved by a full ring.
-///
-/// Under the `danger` feature, this and `slot_available` come from `src/infra/reorder_window.dg`,
-/// which also contains a bounded, sequentially consistent model of the ring protocol.
-#[cfg(feature = "danger")]
 pub use crate::infra::reorder_window::reorder_window_for;
+use crate::infra::reorder_window::{
+    released_count, slot_available, useful_workers, SPINS_BEFORE_YIELD,
+};
 
-#[cfg(not(feature = "danger"))]
-#[inline]
-pub fn reorder_window_for(num_threads: usize, num_blocks: usize) -> usize {
-    // `saturating_add`: this is public infrastructure; a caller may pass an
-    // unvalidated (even `usize::MAX`) thread count, and the window must stay
-    // finite rather than overflow.
-    num_threads.saturating_add(2).min(num_blocks)
-}
-
+// Each slot is owned by a different worker until the writer acquires it.
+// Avoid invalidating another worker's ready bit when publishing this one.
+#[repr(align(64))]
 pub struct BlockSlot {
     /// Whether this block has been compressed
     ready: AtomicBool,
@@ -54,18 +42,6 @@ pub struct BlockSlot {
     /// need), written by the same worker that fills `data`, before
     /// `mark_ready`. See [`ChunkMeta`].
     meta: UnsafeCell<ChunkMeta>,
-}
-
-#[cfg(feature = "danger")]
-use crate::infra::reorder_window::{slot_available, SPINS_BEFORE_YIELD};
-
-#[cfg(not(feature = "danger"))]
-const SPINS_BEFORE_YIELD: u32 = 64;
-
-#[cfg(not(feature = "danger"))]
-#[inline]
-fn slot_available(block_idx: usize, window: usize, blocks_written: usize) -> bool {
-    block_idx < window || block_idx.saturating_sub(blocks_written) < window
 }
 
 /// Wait for a worker to publish an ordered slot.
@@ -211,8 +187,8 @@ impl BlockSlot {
     /// fragment has been spliced out).
     ///
     /// Truncates rather than frees: the allocation is the point of the pool, and
-    /// `Vec::clear` keeps capacity. Clearing `ready` with `Release` and then bumping
-    /// the writer's counter (also `Release`) is what lets the next worker for this
+    /// `Vec::clear` keeps capacity. Clearing `ready` with `Release` and then publishing
+    /// the written prefix (also `Release`) is what lets the next worker for this
     /// ring position see a reset slot rather than the previous block's `ready`.
     ///
     /// # Safety
@@ -265,7 +241,7 @@ where
     // validated a CLI thread flag.  Zero workers would leave the writer waiting
     // forever for block zero; treating it as one worker matches the rest of the
     // compression API's single-thread fallback.
-    let num_threads = num_threads.max(1);
+    let num_threads = useful_workers(num_threads, num_blocks);
 
     if debug {
         eprintln!(
@@ -310,10 +286,11 @@ where
     // advance.
     let cancelled: AtomicBool = AtomicBool::new(false);
 
-    // Timing accumulators (atomic for thread-safe updates)
+    // Only the compression total has multiple writers. The block count also
+    // guards the initialization contract in debug builds.
     let total_compress_ns = AtomicU64::new(0);
-    let total_wait_ns = AtomicU64::new(0);
-    let total_write_ns = AtomicU64::new(0);
+    let mut total_wait_ns = 0u64;
+    let mut total_write_ns = 0u64;
     let blocks_compressed = AtomicUsize::new(0);
 
     // Use scoped threads - no Arc needed, everything is borrowed
@@ -341,15 +318,17 @@ where
             // reorder window, not the block count.
             for slot_idx in 0..num_blocks {
                 let slot = &slots[slot_idx % window];
-                let wait_start = Instant::now();
+                let wait_start = if debug { Some(Instant::now()) } else { None };
                 let t0 = crate::infra::trace_spans::now_us();
                 if !wait_for_slot_ready(slot, &cancelled) {
                     break;
                 }
                 crate::infra::trace_spans::record("write_wait", 0, t0, slot_idx, 0);
-                total_wait_ns.fetch_add(wait_start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                if let Some(start) = wait_start {
+                    total_wait_ns += start.elapsed().as_nanos() as u64;
+                }
 
-                let write_start = Instant::now();
+                let write_start = if debug { Some(Instant::now()) } else { None };
                 let t1 = crate::infra::trace_spans::now_us();
                 if splicer.splice_to(&mut w, slot.data(), slot.meta()).is_err() {
                     write_error.store(true, Ordering::Release);
@@ -357,14 +336,15 @@ where
                     break;
                 }
                 crate::infra::trace_spans::record("write", 0, t1, slot_idx, slot.data().len());
-                total_write_ns
-                    .fetch_add(write_start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+                if let Some(start) = write_start {
+                    total_write_ns += start.elapsed().as_nanos() as u64;
+                }
 
                 // Hand this ring position back. `release` clears `ready` with Release
-                // and the counter bump below is also Release, so the worker that
+                // and the prefix store below is also Release, so the worker that
                 // acquires `blocks_written` sees a reset slot.
                 unsafe { slot.release() };
-                blocks_written.fetch_add(1, Ordering::Release);
+                blocks_written.store(released_count(slot_idx), Ordering::Release);
             }
             // Zero-pad the trailing partial byte (normal DEFLATE padding
             // after the final BFINAL block).
@@ -397,6 +377,7 @@ where
                     blocks_written_ref,
                     cancelled_ref,
                     compress_fn,
+                    debug,
                     total_compress_ns_ref,
                     blocks_compressed_ref,
                     wid as u32 + 1,
@@ -430,8 +411,8 @@ where
 
     if debug {
         let compress_ms = total_compress_ns.load(Ordering::Relaxed) as f64 / 1_000_000.0;
-        let wait_ms = total_wait_ns.load(Ordering::Relaxed) as f64 / 1_000_000.0;
-        let write_ms = total_write_ns.load(Ordering::Relaxed) as f64 / 1_000_000.0;
+        let wait_ms = total_wait_ns as f64 / 1_000_000.0;
+        let write_ms = total_write_ns as f64 / 1_000_000.0;
         let blocks = blocks_compressed.load(Ordering::Relaxed);
 
         eprintln!("[gzippy] timing breakdown:");
@@ -470,6 +451,7 @@ fn worker_loop_timed<F>(
     blocks_written: &AtomicUsize,
     cancelled: &AtomicBool,
     compress_fn: &F,
+    debug: bool,
     total_compress_ns: &AtomicU64,
     blocks_compressed: &AtomicUsize,
     trace_tid: u32,
@@ -497,7 +479,7 @@ fn worker_loop_timed<F>(
         // WAIT FOR RING SPACE. This ring position is shared with block
         // `block_idx - window`, so it must not be touched until the writer has
         // spliced and released that block. Acquire pairs with the writer's Release
-        // bump, so once this returns the slot is observed reset.
+        // store, so once this returns the slot is observed reset.
         //
         // Cannot deadlock: workers claim strictly increasing indices, so the lowest
         // unwritten block is always held by some worker, and for that worker
@@ -527,17 +509,18 @@ fn worker_loop_timed<F>(
         let slot = &slots[block_idx % slots.len()];
         let output = unsafe { slot.data_mut() };
 
-        // Time the compression
-        let compress_start = Instant::now();
+        // Instrument only when requested. The ordinary build needs no per-block clock reads.
+        let compress_start = if debug { Some(Instant::now()) } else { None };
         let t0 = crate::infra::trace_spans::now_us();
         let meta = compress_fn(block_idx, block, dict, is_last, output);
         crate::infra::trace_spans::record("chunk_compress", trace_tid, t0, block_idx, block.len());
         unsafe { slot.set_meta(meta) };
-        total_compress_ns.fetch_add(
-            compress_start.elapsed().as_nanos() as u64,
-            Ordering::Relaxed,
-        );
-        blocks_compressed.fetch_add(1, Ordering::Relaxed);
+        if let Some(start) = compress_start {
+            total_compress_ns.fetch_add(start.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        }
+        if debug || cfg!(debug_assertions) {
+            blocks_compressed.fetch_add(1, Ordering::Relaxed);
+        }
 
         // Signal completion
         slot.mark_ready();
@@ -569,7 +552,7 @@ where
     if num_blocks == 0 {
         return Ok(writer);
     }
-    let num_threads = num_threads.max(1);
+    let num_threads = useful_workers(num_threads, num_blocks);
 
     // Use the same bounded reusable ring as `compress_parallel`.
     let slot_capacity = block_size + (block_size / 10) + 1024;
@@ -600,7 +583,7 @@ where
                     break;
                 }
                 unsafe { slot.release() };
-                blocks_written.fetch_add(1, Ordering::Release);
+                blocks_written.store(released_count(block_idx), Ordering::Release);
             }
             cancel_on_unwind.done();
             w
@@ -654,6 +637,60 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reusable_ticket_matches_the_original_window_guard() {
+        let max = usize::MAX;
+        assert_eq!(useful_workers(max, 3), 3);
+        assert_eq!(useful_workers(0, max), 1);
+        assert_eq!(useful_workers(4, 0), 0);
+        assert_eq!(released_count(max - 1), max);
+        for width in [1, 2, 3, 5, 8, 64, max] {
+            for block in (0..128).chain([max - 1, max]) {
+                for written in (0..128).chain([max - 1, max]) {
+                    assert_eq!(
+                        slot_available(block, width, written),
+                        block.saturating_sub(written) < width
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_lap_has_one_owner_and_is_written_in_order() {
+        let input: Vec<u8> = (0..8191).map(|i| (i * 37) as u8).collect();
+        for workers in [0, 1, 3, 8] {
+            let seen: Vec<_> = (0..input.len().div_ceil(7))
+                .map(|_| AtomicBool::new(false))
+                .collect();
+            let result = compress_parallel(
+                &input,
+                7,
+                workers,
+                Vec::new(),
+                |ticket, bytes, _, last, out| {
+                    assert!(!seen[ticket].swap(true, Ordering::Relaxed));
+                    assert!(out.is_empty());
+                    assert_eq!(last, ticket + 1 == seen.len());
+                    if ticket % 13 == 0 {
+                        thread::yield_now();
+                    }
+                    out.extend_from_slice(bytes);
+                    ChunkMeta::ALIGNED
+                },
+            )
+            .unwrap();
+            assert_eq!(result, input);
+            assert!(seen.iter().all(|v| v.load(Ordering::Relaxed)));
+            let independent =
+                compress_parallel_independent(&input, 7, workers, Vec::new(), |bytes, out| {
+                    out.extend_from_slice(bytes)
+                })
+                .unwrap();
+            assert_eq!(independent, input);
+        }
+    }
 
     #[test]
     fn test_parallel_basic() {

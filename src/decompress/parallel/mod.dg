@@ -160,7 +160,12 @@ pub mod stored_split;
 #[cfg_attr(not(feature = "danger"), path = "streamed_results.dg")]
 pub mod streamed_results;
 #[rustfmt::skip]
-#[cfg(all(parallel_sm, feature = "danger"))]
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "completion_state.dg")]
+mod completion;
+#[rustfmt::skip]
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "buckets.dg")]
 mod priority_dispatch;
 #[cfg(parallel_sm)]
 #[cfg_attr(not(feature = "danger"), path = "thread_pool.dg")]
@@ -172,7 +177,8 @@ pub mod used_window_symbols;
 #[cfg_attr(not(feature = "danger"), path = "width_ring.dg")]
 pub mod width_ring;
 #[rustfmt::skip]
-#[cfg(all(parallel_sm, feature = "danger"))]
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "handoff.dg")]
 mod window_handoff;
 #[cfg_attr(not(feature = "danger"), path = "window_map.dg")]
 pub mod window_map;

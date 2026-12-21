@@ -1,0 +1,27 @@
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool, false, true
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+-- Contents are opaque. Looking for presence at exactly the decode start
+-- may avoid acquiring and dropping a temporary copy of the window handle.
+mod _ {A : Type 0} where
+    abbrev pub present : Option A → Bool
+    present none = false
+    present (some x) = true
+
+    abbrev pub cloned : (A → A) → Option A → Option A
+    cloned copy none = none
+    cloned copy (some w) = some (copy w)
+
+    pub presence_only : (copy : A → A) (window : Option A) →
+        present window ≡ present (cloned copy window)
+    presence_only copy none = refl
+    presence_only copy (some w) = refl
+
+    abbrev pub handoff : ℕ → ℕ → ℕ
+    handoff seed start = start
+
+    pub same_key : (windows : ℕ → Option A) (copy : A → A) (seed start : ℕ) →
+        present (windows (handoff seed start)) ≡ present (cloned copy (windows start))
+    same_key windows copy seed start = presence_only copy (windows start)

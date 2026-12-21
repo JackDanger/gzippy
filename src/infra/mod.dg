@@ -1,5 +1,5 @@
 #[rustfmt::skip]
-#[cfg(feature = "danger")]
+#[cfg_attr(not(feature = "danger"), path = "ring.dg")]
 pub mod reorder_window;
 #[cfg_attr(not(feature = "danger"), path = "scheduler.dg")]
 pub mod scheduler;

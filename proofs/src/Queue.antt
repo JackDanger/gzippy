@@ -1,0 +1,66 @@
+from Prim.Native.Nat use ℕ, suc, zero
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, ◌≡◌
+
+-- The mutex gives an ordered sequence of priority buckets. A bucket is
+-- the FIFO order of its VecDeque, head first. Empty buckets are retained.
+mod _ {A : Type 0} where
+    abbrev pub ordered : List (List A) → List A
+    ordered [] = []
+    ordered (bucket ∷ rest) = bucket ++ ordered rest
+
+    abbrev pub nonempty : List (List A) → Bool
+    nonempty [] = false
+    nonempty ([] ∷ rest) = nonempty rest
+    nonempty ((x ∷ xs) ∷ rest) = true
+
+    abbrev pub dispatch : List (List A) → Option A × List (List A)
+    dispatch [] = (none, [])
+    dispatch ([] ∷ rest) = let t = dispatch rest in (t.0, [] ∷ t.1)
+    dispatch ((x ∷ xs) ∷ rest) = (some x, xs ∷ rest)
+
+    abbrev pub front : List A → Option A × List A
+    front [] = (none, [])
+    front (x ∷ xs) = (some x, xs)
+
+    -- One pass implements the abstract operation, including the ENTIRE
+    -- remainder. Any burst of jobs therefore has the same dispatch order.
+    pub first_and_remainder : (qs : List (List A)) →
+        ((dispatch qs).0, ordered (dispatch qs).1) ≡ front (ordered qs)
+    first_and_remainder [] = refl
+    first_and_remainder ([] ∷ rest) = first_and_remainder rest
+    first_and_remainder ((x ∷ xs) ∷ rest) = refl
+
+    abbrev pub found : Option A → Bool
+    found none = false
+    found (some x) = true
+
+    pub same_wait_predicate : (qs : List (List A)) →
+        found (dispatch qs).0 ≡ nonempty qs
+    same_wait_predicate [] = refl
+    same_wait_predicate ([] ∷ rest) = same_wait_predicate rest
+    same_wait_predicate ((x ∷ xs) ∷ rest) = refl
+
+    abbrev pub prepend : Option A → List A → List A
+    prepend none xs = xs
+    prepend (some x) xs = x ∷ xs
+
+    pub no_job_lost : (qs : List (List A)) →
+        prepend (dispatch qs).0 (ordered (dispatch qs).1) ≡ ordered qs
+    no_job_lost [] = refl
+    no_job_lost ([] ∷ rest) = no_job_lost rest
+    no_job_lost ((x ∷ xs) ∷ rest) = refl
+
+    -- Reconstruct all dispatched jobs followed by the pending suffix.
+    -- A tick on an empty queue consumes nothing.
+    abbrev pub trace : ℕ → List (List A) → List A
+    trace zero qs = ordered qs
+    trace (suc ticks) qs = prepend (dispatch qs).0 (trace ticks (dispatch qs).1)
+
+    pub any_number_of_pops : (ticks : ℕ) (qs : List (List A)) →
+        trace ticks qs ≡ ordered qs
+    any_number_of_pops zero qs = refl
+    any_number_of_pops (suc ticks) qs =
+        rw (any_number_of_pops ticks (dispatch qs).1) (no_job_lost qs)

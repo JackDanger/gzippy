@@ -1,7 +1,7 @@
 # gzippy in Danger
 
 On this branch the [Danger CLI](https://github.com/JackDanger/danger) can build
-gzippy with Cargo and rustc, then explore the worker schedules in three
+gzippy with Cargo and rustc, then explore the worker schedules in four
 models. Cargo reads the checked-in `.dg` files through explicit module paths.
 The separate Rattle port uses the same source files with the `danger` feature.
 
@@ -23,14 +23,18 @@ Run these commands at the repository root with Danger and Rust installed.
 ```sh
 danger build --release --locked --bin gzippy
 python3 danger/scripts/roundtrip.py target/release/gzippy
-danger test --explorer local
+danger check
+danger test
 ```
 
 The round-trip check compares both directions with Python gzip using one
-and four workers. The model suite checks 21 expectations, including
-deliberately broken variants. It checks each module in isolation. Native
+and four workers. The model suite includes
+deliberately broken variants and checks each module in isolation. Native
 memory ordering, the full compression algorithm and I/O remain outside
-these models.
+these models. Use Danger 0.1.19 or newer so `#[path]` loads the same
+ordinary Rust helpers as the production build. The [scheduling proofs](../proofs/README.md)
+cover arbitrary ring widths, queue order, completion notifications and
+predecessor lookup.
 
 ## Building with Rattle on Linux
 
@@ -99,10 +103,14 @@ List the cases without compiling, or focus on a single model. The JSON
 plan contains an argument array named `replay` for each check.
 
 ```sh
-danger test --explorer local --list --json
-danger test --explorer local --module infra::reorder_window
-danger test --explorer local --module decompress::parallel::priority_dispatch
-danger test --explorer local --module decompress::parallel::window_handoff
+danger check
+danger test --list --json
+danger check
+danger test --module infra::reorder_window
+danger check
+danger test --module decompress::parallel::priority_dispatch
+danger check
+danger test --module decompress::parallel::window_handoff
 ```
 
 The compression ring model checks slot reuse, ordered writes, cancellation and
