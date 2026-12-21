@@ -3,7 +3,8 @@
 //
 // N worker threads claim blocks via `next_block` and write compressed output into a reusable
 // ring of `window` slots (`slot = block_idx % window`). A dedicated writer thread splices blocks
-// in strict sequential order `0..num_blocks`, releasing each slot before advancing `blocks_written`.
+// in strict sequential order `0..num_blocks`, publishing the completed ticket to that slot.
+// `blocks_written` is an observation for the spec. No worker polls it.
 //
 // The bounded model uses sequentially consistent atomics. The scheduler's native
 // acquire/release operations and I/O are outside this model. The production
@@ -118,6 +119,7 @@ monitor SlotLifecycle observes SlotEvent {
 
 shared next_block: usize = 0;
 shared blocks_written: usize = 0;
+shared released: [usize; WINDOW] = |_| 0;
 shared cancelled: bool = false;
 shared slot_ready: [bool; WINDOW] = |_| false;
 
@@ -132,9 +134,10 @@ proc Worker[w in 0..WORKERS] {
         if block_idx >= BLOCKS {
             break;
         }
+        let s = block_idx % WINDOW;
         if !no_window_wait {
             loop {
-                let written = load blocks_written;
+                let written = load released[s];
                 let stopped = load cancelled;
                 if slot_available(block_idx, WINDOW, written) || stopped {
                     break;
@@ -144,7 +147,6 @@ proc Worker[w in 0..WORKERS] {
         if load cancelled {
             break;
         }
-        let s = block_idx % WINDOW;
         aux {
             if slot_owner[s] != BLOCKS {
                 slot_race = true;
@@ -187,6 +189,7 @@ proc Writer {
             announce(SlotEvent::WriterRelease(s));
         }
         store slot_ready[s] = false;
+        store released[s] = released_count(block_idx);
         store blocks_written = released_count(block_idx);
         block_idx += 1;
     }

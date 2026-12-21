@@ -13,7 +13,11 @@ theorems without a proof cache. No proof tool is needed to build gzippy.
   all older occupants are in the published prefix. Induction on the
   writer's steps shows the same progress observations for a release store
   of `ticket + 1` as for incrementing the prefix, including cancellation.
-  The proof also checks the worker cap and the bound on the increment.
+  A second induction follows one slot. Updating it only on releases to
+  that slot grants exactly the same reuse permissions as the global prefix,
+  including after any number of laps. Stalls and cancellation leave the
+  already released prefix unchanged. The proof also checks the worker cap
+  and the bound on the increment.
 * [Parking](src/Parking.antt) proves that a slot becomes readable exactly
   when its publisher finishes, for arbitrary registration attempts, delayed
   notifications, spurious wakeups and timeouts before reset. The atomic
@@ -45,6 +49,6 @@ claims, a single in-order writer, ordered priority buckets, atomic
 unlock-and-park, retained thread unpark tokens, and fewer than a full counter cycle of completions between
 an observation and a recheck. The release store of a ready slot follows the
 worker's last write. The writer acquires readiness before reading the
-payload and resets it before publishing the new prefix. Reusing workers
-acquire that prefix. The bounded models use sequential consistency. These
+payload and resets it before publishing the slot’s completed ticket.
+Reusing workers acquire that ticket. The bounded models use sequential consistency. These
 arguments do not verify compiler lowering, weak memory, I/O or the codec.

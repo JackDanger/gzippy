@@ -1,8 +1,8 @@
 from Prim.Native.Nat use ℕ, max, min, suc, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
-from native.Nat use lt_of_not-le, mod-add-div, mul-le-mul_left, mul-suc
+from native.Nat use add-mod_right, lt_of_not-le, mod-add-div, mul-le-mul_left, mul-suc
 from std.List use List, [], ◌∷◌
-from std.Logic use ◌⊎◌
-from std.Path use ap, refl, ◌≡◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, sym, ◌≡◌, ◌∙◌
 
 -- The compressor assigns ticket b to slot b % w. Distinct tickets using
 -- one slot differ by at least a full window, even if they are many laps apart.
@@ -80,3 +80,46 @@ nonempty_has_worker requested blocks work = omega
 pub waiting_keeps_permission : (b w earlier later : ℕ) →
     b - w < earlier → earlier ≤ later → b - w < later
 waiting_keeps_permission b w earlier later may_enter advances = omega
+
+-- Observe a *single* position while the writer takes n ordered steps.
+-- Its local counter changes only on the steps that retire this position.
+pub data Releases (w slot : ℕ) : ℕ → ℕ → Type 0 where
+    fresh : Releases w slot 0 0
+    hit : {n m : ℕ} → Releases w slot n m → n % w ≡ slot →
+        Releases w slot (suc n) (suc n)
+    miss : {n m : ℕ} → Releases w slot n m → n % w ≢ slot →
+        Releases w slot (suc n) m
+
+pub local_bounded : {w slot n m : ℕ} → Releases w slot n m → m ≤ n
+local_bounded fresh = omega
+local_bounded (hit prior same) = omega
+local_bounded (miss prior other) = omega (local_bounded prior)
+
+pub last_index : (n a : ℕ) → n ≤ a → a < suc n → n ≡ a
+last_index n a ge lt = omega
+
+pub local_covers : {w slot n m : ℕ} → Releases w slot n m →
+    (a : ℕ) → a < n → a % w ≡ slot → a < m
+local_covers fresh a lt same = omega
+local_covers (hit prior here) a lt same = lt
+local_covers {w = w} (miss {n = n} prior other) a lt same =
+    local_covers prior a
+        (lt_of_not-le λ ge. other (ap (λ (x : ℕ). x % w) (last_index n a ge lt) ∙ same)) same
+
+pub restore_width : (b w : ℕ) → w ≤ b → b - w + w ≡ b
+restore_width b w reused = omega
+
+pub predecessor_position : (b w : ℕ) → w ≤ b → (b - w) % w ≡ b % w
+predecessor_position b w reused =
+    sym (add-mod_right (b - w) w) ∙ ap (λ (x : ℕ). x % w) (restore_width b w reused)
+
+-- The first lap is unconditional in both implementations. On every
+-- later lap each guard implies the other, for every possible prefix.
+pub global_grants_local : (b w n m : ℕ) → Releases w (b % w) n m →
+    w ≤ b → b - w < n → b - w < m
+global_grants_local b w n m trace reused yes =
+    local_covers trace (b - w) yes (predecessor_position b w reused)
+
+pub local_grants_global : (b w n m : ℕ) → Releases w (b % w) n m →
+    b - w < m → b - w < n
+local_grants_global b w n m trace yes = omega (local_bounded trace)
