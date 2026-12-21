@@ -59,14 +59,20 @@ pub struct BlockSlot {
 /// registration leaves a token even if the writer has not yet parked.
 #[inline]
 fn wait_for_slot_ready(slot: &BlockSlot, cancelled: &AtomicBool) -> bool {
-    for _ in 0..SPINS_BEFORE_YIELD {
-        if slot.is_ready() {
-            return true;
+    // A context switch can cost more than several short handoffs.
+    // Yield between short bursts so an oversubscribed producer can run,
+    // but do not put the entire ring to sleep on a brief scheduling gap.
+    for _ in 0..8 {
+        for _ in 0..SPINS_BEFORE_YIELD {
+            if slot.is_ready() {
+                return true;
+            }
+            if cancelled.load(Ordering::Acquire) {
+                return false;
+            }
+            std::hint::spin_loop();
         }
-        if cancelled.load(Ordering::Acquire) {
-            return false;
-        }
-        std::hint::spin_loop();
+        thread::yield_now();
     }
     park_until_ready(slot, cancelled)
 }
@@ -109,24 +115,26 @@ fn wait_for_ring_space(
         return !cancelled.load(Ordering::Acquire);
     }
 
-    let mut spins = 0;
-    while !slot_available(block_idx, window, slot.released.load(Ordering::Acquire)) {
-        if cancelled.load(Ordering::Acquire) {
-            return false;
-        }
-        if spins < SPINS_BEFORE_YIELD {
-            spins += 1;
+    let mut bursts = 0;
+    loop {
+        for _ in 0..SPINS_BEFORE_YIELD {
+            if slot_available(block_idx, window, slot.released.load(Ordering::Acquire)) {
+                return !cancelled.load(Ordering::Acquire);
+            }
+            if cancelled.load(Ordering::Acquire) {
+                return false;
+            }
             std::hint::spin_loop();
-        } else if spins < SPINS_BEFORE_YIELD + 128 {
-            spins += 1;
-            std::thread::yield_now();
+        }
+        if bursts < 64 {
+            bursts += 1;
+            thread::yield_now();
         } else {
             // Releasing a ticket is permanent. A bounded pause cannot miss
             // permission and stops a backed-up ring starving the next worker.
-            std::thread::sleep(Duration::from_micros(50));
+            thread::sleep(Duration::from_micros(50));
         }
     }
-    !cancelled.load(Ordering::Acquire)
 }
 
 /// Cancel the run if the enclosing thread unwinds before it finishes its slot
