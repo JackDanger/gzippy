@@ -44,8 +44,9 @@ version=$(awk -F'"' '/^version = / { print $2; exit }' "$tree/Cargo.toml")
 options+=(--env "gzippy/CARGO_PKG_VERSION=$version" --env gzippy/CARGO_PKG_NAME=gzippy --env gzippy/BUILD_FLAVOR=parallel-sm+pure)
 if [ -n "${RELEASE:-}" ]; then
   options+=(-O3)
-  for crate in ${deps//,/ } gzippy; do
-    case $crate in core | std) ;; *) options+=(--no-debug-assertions "$crate") ;; esac
+  # Rattle sets debug assertions per crate, including the standard library.
+  for input in "${inputs[@]}" gzippy; do
+    options+=(--no-debug-assertions "${input%%=*}")
   done
 fi
 "$RATTLE" build --unproved "$@" "${options[@]}" --library-crates $lib --crate-name gzippy --output "$output" \
