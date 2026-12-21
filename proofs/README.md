@@ -14,6 +14,12 @@ theorems without a proof cache. No proof tool is needed to build gzippy.
   writer's steps shows the same progress observations for a release store
   of `ticket + 1` as for incrementing the prefix, including cancellation.
   The proof also checks the worker cap and the bound on the increment.
+* [Parking](src/Parking.antt) proves that a slot becomes readable exactly
+  when its publisher finishes, for arbitrary registration attempts, delayed
+  notifications, spurious wakeups and timeouts before reset. The atomic
+  exchange either wakes the registered writer or precedes a registration
+  that sees an already ready slot. The [wake model](../src/infra/writer_wake.dg)
+  removes the timeout so that a missed notification cannot go unnoticed.
 * [Queue](src/Queue.antt) proves that a pop from a sequence of priority
   buckets gives the same wait decision as a separate nonempty scan. It
   preserves FIFO order within priorities and the full suffix of pending jobs
@@ -29,14 +35,14 @@ theorems without a proof cache. No proof tool is needed to build gzippy.
 
 ## Connecting the arguments to running code
 
-The ordinary Cargo build and the four .dg models import the same decision
+The ordinary Cargo build and the five .dg models import the same decision
 functions. Run `danger test` to exercise the bounded schedules, including
 injected failures, and `cargo test --lib` for the native tests. Changing a
 helper changes what both the checker and the production build execute.
 
 The proofs formalize the listed transitions. They assume unique block
 claims, a single in-order writer, ordered priority buckets, atomic
-unlock-and-park, and fewer than a full counter cycle of completions between
+unlock-and-park, retained thread unpark tokens, and fewer than a full counter cycle of completions between
 an observation and a recheck. The release store of a ready slot follows the
 worker's last write. The writer acquires readiness before reading the
 payload and resets it before publishing the new prefix. Reusing workers

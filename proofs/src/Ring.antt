@@ -74,3 +74,9 @@ enough_workers busy requested blocks capacity unique = omega
 pub nonempty_has_worker : (requested blocks : ℕ) →
     0 < blocks → 0 < min (max requested 1) blocks
 nonempty_has_worker requested blocks work = omega
+
+-- A delayed worker can sample any later published prefix without losing
+-- its turn. The writer cannot reset this ticket until it has seen READY.
+pub waiting_keeps_permission : (b w earlier later : ℕ) →
+    b - w < earlier → earlier ≤ later → b - w < later
+waiting_keeps_permission b w earlier later may_enter advances = omega

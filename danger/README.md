@@ -1,7 +1,7 @@
 # gzippy in Danger
 
 On this branch the [Danger CLI](https://github.com/JackDanger/danger) can build
-gzippy with Cargo and rustc, then explore the worker schedules in four
+gzippy with Cargo and rustc, then explore the worker schedules in five
 models. Cargo reads the checked-in `.dg` files through explicit module paths.
 The separate Rattle port uses the same source files with the `danger` feature.
 
