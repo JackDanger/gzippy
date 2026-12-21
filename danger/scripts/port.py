@@ -50,6 +50,17 @@ def main():
                 if new != text:
                     changed += 1
                     open(path, "w", encoding="utf-8").write(new)
+                # The fork treats a .dg root as a single model. Give its
+                # Rust module loader ordinary names, leaving the model intact.
+                if name.endswith(".dg") and name != "reorder_window.dg":
+                    os.symlink(name, path[:-3] + ".rs")
+    for group in ("crates", "stubs"):
+        for crate in os.listdir(os.path.join(repo, "danger", group)):
+            source = os.path.join(repo, "danger", group, crate, "src", "lib.dg")
+            if os.path.isfile(source):
+                dest = os.path.join(output, "rattle", group, crate, "src")
+                os.makedirs(dest)
+                shutil.copyfile(source, os.path.join(dest, "lib.rs"))
     manifest = open(os.path.join(repo, "Cargo.toml"), encoding="utf-8").read()
     if manifest.count(FEATURES_LINE) != 1:
         raise SystemExit("Cargo.toml has no `danger` feature to add the build-script cfgs beside")

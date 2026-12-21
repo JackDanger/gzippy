@@ -30,9 +30,9 @@ crc32fast=$("$here/locked-source.sh" crc32fast) || exit 1
 inputs+=("cfg_if=$cfg_if/src/lib.rs,core,std" "crc32fast=$crc32fast/src/lib.rs,core,std,cfg_if")
 options=(--edition cfg_if/2018 --edition crc32fast/2021 --feature crc32fast/std --feature crc32fast/default)
 deps=core,std,cfg_if,crc32fast
-for crate in "$danger"/crates/* "$danger"/stubs/*; do
+for crate in "$tree"/rattle/crates/* "$tree"/rattle/stubs/*; do
   name=$(basename "$crate")
-  inputs+=("$name=$crate/src/lib.dg,core,std")
+  inputs+=("$name=$crate/src/lib.rs,core,std")
   options+=(--edition "$name/2021")
   deps+=,$name
 done
@@ -49,4 +49,4 @@ if [ -n "${RELEASE:-}" ]; then
   done
 fi
 "$RATTLE" build --unproved "$@" "${options[@]}" --library-crates $lib --crate-name gzippy --output "$output" \
-  "${inputs[@]}" "gzippy=$tree/src/main.dg,$deps"
+  "${inputs[@]}" "gzippy=$tree/src/main.rs,$deps"
