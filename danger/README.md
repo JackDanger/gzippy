@@ -44,6 +44,26 @@ With gzippy's source fixed, a [compiler change](measurements/scheduler/README.md
 reduced the time to decode one gzip stream from 399 to 189 ms. A second
 encoding of exactly the same input took about 171 ms either way.
 
+## Build directly with Danger on Linux
+
+With a Danger checkout that supports `package.metadata.danger.rattle`
+and the [Linux toolchain](https://github.com/JackDanger/danger/blob/main/docs/backends.md),
+run these commands at the repository root on an x86-64-v3 machine.
+
+```sh
+danger build --release --backend rattle-o3 --locked -o target/gzippy-rattle
+danger build --release --backend llvm --locked -o target/gzippy-llvm
+python3 danger/scripts/roundtrip.py target/gzippy-rattle
+python3 danger/scripts/roundtrip.py target/gzippy-llvm
+```
+
+The [manifest](../Cargo.toml) selects the local implementations above.
+Cargo still runs build scripts, including the one that enables the x86
+assembly kernel on Linux. Both alternate builds here are unproved.
+Use `danger build --release` for the usual rustc build with the original
+libraries. The standalone port scripts below are for isolating compiler
+performance and reproducing the earlier comparisons.
+
 ## Building with Rattle on Linux
 
 Fetch the dependencies once with `cargo fetch`. The scripts read `cfg-if`, `crc32fast` and the real

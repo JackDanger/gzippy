@@ -18,6 +18,8 @@ authors = ["Jack Danger Canty"]
 build = "build.dg"
 include = [
     "src/**/*",
+    "danger/crates/**/*",
+    "danger/stubs/**/*",
     "tests/**/*",
     "examples/**/*",
     "build.dg",
@@ -60,6 +62,28 @@ path = "src/lib.dg"
 [[bin]]
 name = "gzippy"
 path = "src/main.dg"
+
+# The alternate compilers build the same targets with local Rust/Danger
+# implementations. The ordinary Cargo build keeps its original dependencies.
+[package.metadata.danger.rattle]
+cfg-features = ["danger"]
+
+[package.metadata.danger.rattle.dependencies]
+allocator_api2 = "danger/crates/allocator_api2/src/lib.dg"
+core_affinity = "danger/crates/core_affinity/src/lib.dg"
+filetime = "danger/crates/filetime/src/lib.dg"
+flate2 = "danger/stubs/flate2/src/lib.dg"
+libc = "danger/crates/libc/src/lib.dg"
+memchr = "danger/crates/memchr/src/lib.dg"
+memmap2 = "danger/crates/memmap2/src/lib.dg"
+num_cpus = "danger/crates/num_cpus/src/lib.dg"
+rpmalloc_sys = "danger/crates/rpmalloc_sys/src/lib.dg"
+walkdir = "danger/crates/walkdir/src/lib.dg"
+# Unused by the pure-Rust port. A reference to one still fails to compile.
+anyhow = false
+libdeflate_sys = false
+libdeflater = false
+libz_ng_sys = false
 
 [features]
 # The pure-Rust parallel single-member decoder (the `parallel_sm` cfg, emitted
