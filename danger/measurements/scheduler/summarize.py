@@ -12,6 +12,7 @@ FULL_INPUT = {"compress-1", "compress-6", "decompress"}
 PAIR_BUILDS = {"rustc", "rattle", "previous-llvm", "danger-llvm"}
 MATCHED_BUILDS = {"rustc", "rustc-v3", "rattle", "danger-llvm"}
 PORT_BUILDS = MATCHED_BUILDS | {"main", "before"}
+ZEN_BUILDS = {"rustc", "rustc-zen", "rattle", "danger-llvm", "llvm-zen"}
 DIRECT_BUILDS = MATCHED_BUILDS | {"no-asm"}
 REUSE_BUILDS = MATCHED_BUILDS | {"previous-llvm", "writev"}
 OFFSET_BUILDS = MATCHED_BUILDS | {"previous-llvm"}
@@ -120,6 +121,9 @@ if __name__ == "__main__":
     for base, candidate in [("before", "danger-llvm"), ("before", "rustc"),
                             ("rustc", "danger-llvm"), ("main", "danger-llvm")]:
         summarize("combined-run", 24, base, candidate, PORT_BUILDS, FULL_INPUT)
+        summarize("combined-streams", 12, base, candidate, PORT_BUILDS, STREAMS)
+    for base in ("rustc-zen", "danger-llvm"):
+        summarize("zen-cli", 20, base, "llvm-zen", ZEN_BUILDS, FULL_INPUT)
     summarize("native", 12, "before", "danger")
     summarize("portable", 12, "rustc", "danger-llvm")
     summarize("scheduler", 16, "before", "danger")

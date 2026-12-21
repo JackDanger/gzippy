@@ -44,8 +44,9 @@ the port built with Danger LLVM took 11.1% less time at level 1, 11.6%
 less at level 6 and 29.3% less to decode the reference gzip than gzippy
 before the scheduling changes. At level 6 the default rustc build of
 the port was fastest at 870 ms, ahead of LLVM at 892 ms. The
-[other inputs](measurements/scheduler/README.md#direct-cli-builds)
-show how much the decode result varies.
+[other inputs](measurements/scheduler/README.md#five-more-gzip-streams)
+ranged from a 9.2% time saving on mixed files to a 3.1% slowdown on
+a second encoding of the same Silesia input.
 
 With gzippy's source fixed, a [compiler change](measurements/scheduler/README.md#isolating-the-compiler-change)
 reduced the time to decode one gzip stream from 399 to 189 ms. A second

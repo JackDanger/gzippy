@@ -29,8 +29,22 @@ also includes a version change from 1.1.1 to 1.1.2.
 * **Switching the backend on the port.** Against default rustc, LLVM took
   3.2% less time at level 1, 2.5% more at level 6 and 30.3% less to decode.
   Both non-Cargo backends use local replacement libraries and `--unproved`.
-  The [other gzip streams](#direct-cli-builds) show how much the result
-  depends on the input.
+  The table below shows how much the result depends on the input.
+
+### Five more gzip streams
+
+The 29.3% improvement was specific to the reference gzip. A second
+encoding of the same Silesia bytes took 3.1% **longer** to decode than
+before the port. The largest gain among these five was 9.2% on mixed files.
+The last column compares Danger LLVM with the pre-port build within rounds.
+
+| [12 rounds each](combined-streams.csv), median ms | Before | Port with rustc | Port with rustc x86-64-v3 | Port with Rattle O3 | Port with Danger LLVM | Main | LLVM wins |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Other Silesia encoding | 160.36 | 166.32 | 167.68 | 204.99 | 165.39 | 168.95 | 2/12 |
+| NASA HTTP logs | 199.46 | 202.29 | 197.15 | 450.75 | 197.76 | 202.36 | 12/12 |
+| Mixed files | 281.30 | 268.49 | 251.57 | 363.90 | 255.32 | 275.37 | 10/12 |
+| Model weights | 76.91 | 79.44 | 78.69 | 131.70 | 77.60 | 76.64 | 6/12 |
+| Airline data, Parquet | 601.66 | 593.74 | 603.39 | 711.60 | 613.18 | 618.69 | 5/12 |
 
 ## What changed in gzippy
 
@@ -86,6 +100,20 @@ is the median of ten interleaved runs. The alternative also slowed other
 inputs, so the shipped build retains the original cap.
 
 ## How the compilers compare
+
+### Tuning for the test CPU
+
+We repeated the comparison with both rustc and the Danger LLVM backend
+targeting the EPYC's Zen 2 cores. This reduced the level 6 gap to 1.5%
+in this run. Tuned LLVM beat tuned rustc in 9 of 20 rounds at that level.
+The same setting made LLVM take 10.9% longer to decode than its default
+x86-64-v3 build. The default stays portable across x86-64-v3 processors.
+
+| [20 rounds](zen-cli.csv), median ms | rustc | rustc znver2 | Rattle O3 | Danger LLVM | Danger LLVM znver2 |
+|---|---:|---:|---:|---:|---:|
+| Level 1 | 406.86 | 391.08 | 424.56 | 396.85 | 399.12 |
+| Level 6 | 897.05 | 888.88 | 1,196.34 | 924.20 | 901.83 |
+| Decode gzip level 6 | 268.60 | 222.02 | 219.66 | 189.93 | 210.70 |
 
 ### Direct CLI builds
 
@@ -342,12 +370,33 @@ above, and a 211,968,000-byte Silesia tar file. The raw SHA-256 is
 The `gzip -n -6` reference SHA-256 is
 `9e439362410f115fef11cfbd09bd5a046dfe3c9158462c262618897c87f3eeb3`.
 
-For `combined-run.csv` use the four current binaries described below
-and the two original Cargo builds for `before` and `main`. Pass them
-in the order `rustc`, `rattle`, `before`, `rustc-v3`, `main`, `danger-llvm`
-with `--rounds 24 --workers 8 --cases compress-1,compress-6,decompress`
-and `--source "$INPUT"`. Run `python3 danger/measurements/scheduler/summarize.py`
-to verify the samples and compute the tables.
+For `combined-run.csv` and `combined-streams.csv` use the four current
+binaries described below and the two original Cargo builds for `before`
+and `main`. Set `BASE` and `MAIN` to the two checkout directories,
+`DATA` to the input directory and `V3` to the gzippy executable built
+with `RUSTFLAGS=-Ctarget-cpu=x86-64-v3`. The [file hashes](combined-streams.sha256) identify the
+compressed inputs. The CSV records the decoded hashes.
+
+```bash
+bins=(rustc=target/release/gzippy rattle=target/gzippy-rattle
+      before="$BASE/target/release/gzippy" rustc-v3="$V3"
+      main="$MAIN/target/release/gzippy" danger-llvm=target/gzippy-llvm)
+taskset -c 4-11 python3 danger/scripts/schedule-bench.py --rounds 24 --workers 8 \
+  --source "$DATA/silesia.tar" --cases compress-1,compress-6,decompress \
+  --csv my-run.csv "${bins[@]}"
+taskset -c 4-11 python3 danger/scripts/schedule-bench.py --rounds 12 --workers 8 \
+  --gzip silesia-alt "$DATA/silesia.gz" \
+  --gzip logs "$DATA/nasa-http-jul-aug-1995.log.gz" \
+  --gzip mixed "$DATA/squishy_combined.gz" \
+  --gzip floats "$DATA/weights.gz" \
+  --gzip columnar "$DATA/bts-ontime-2022-2024.parquet.gz" \
+  --csv my-streams.csv "${bins[@]}"
+```
+
+For `zen-cli.csv` repeat with `--rounds 20` and use `rustc`, `rattle`,
+`rustc-zen`, `llvm-zen`, `danger-llvm` in that order. For `rustc-zen` set
+`RUSTFLAGS=-Ctarget-cpu=znver2` when building with Cargo. For `llvm-zen`
+add `--target-cpu znver2` to `danger build --release --backend llvm`.
 
 For `reuse-run.csv` and `reuse-streams.csv`, build at
 [gzippy 35b17e9b](https://github.com/JackDanger/gzippy/commit/35b17e9b)
