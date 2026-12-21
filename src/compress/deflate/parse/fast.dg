@@ -2967,10 +2967,7 @@ impl HeadPool {
 /// fully-`NO_POS`-filled table, byte-identical to a fresh `vec![NO_POS; len]`).
 /// Give the table back with [`release_head_table`] once `run()` is done
 /// with it.
-fn acquire_head_table(
-    pool: HeadPool,
-    len: usize,
-) -> Vec<u32> {
+fn acquire_head_table(pool: HeadPool, len: usize) -> Vec<u32> {
     let mut v = pool.with(|cell| std::mem::take(&mut *cell.borrow_mut()));
     v.clear();
     // Anatomy: charge only a GENUINE allocation (first use on this thread, or
@@ -2986,10 +2983,7 @@ fn acquire_head_table(
 
 /// Return a table acquired via [`acquire_head_table`] to its thread-local
 /// pool for the next `run()` call on this thread.
-fn release_head_table(
-    pool: HeadPool,
-    v: Vec<u32>,
-) {
+fn release_head_table(pool: HeadPool, v: Vec<u32>) {
     pool.with(|cell| *cell.borrow_mut() = v);
 }
 

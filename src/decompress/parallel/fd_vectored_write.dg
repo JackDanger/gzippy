@@ -515,9 +515,7 @@ pub fn write_all_to_fd(
 #[inline]
 pub fn is_pipe_fd(fd: i32) -> bool {
     #[cfg(target_os = "linux")]
-    let is_pipe = {
-        (unsafe { libc::fcntl(fd, libc::F_GETPIPE_SZ) }) >= 0
-    };
+    let is_pipe = { (unsafe { libc::fcntl(fd, libc::F_GETPIPE_SZ) }) >= 0 };
     #[cfg(not(target_os = "linux"))]
     let is_pipe = {
         let _ = fd;

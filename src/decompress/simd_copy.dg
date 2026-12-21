@@ -410,7 +410,7 @@ unsafe fn copy_overlapping(src: *const u8, dst: *mut u8, distance: usize, mut le
     if distance >= 16 {
         // Can safely copy 16 bytes at a time
         #[cfg(target_arch = "x86_64")]
-        let _ = {
+        let () = {
             while length >= 16 {
                 let chunk = (s as *const u128).read_unaligned();
                 (d as *mut u128).write_unaligned(chunk);
@@ -421,7 +421,7 @@ unsafe fn copy_overlapping(src: *const u8, dst: *mut u8, distance: usize, mut le
         };
 
         #[cfg(target_arch = "aarch64")]
-        let _ = {
+        let () = {
             while length >= 16 {
                 neon::copy_16(s, d);
                 s = s.add(16);
@@ -431,7 +431,7 @@ unsafe fn copy_overlapping(src: *const u8, dst: *mut u8, distance: usize, mut le
         };
 
         #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-        let _ = {
+        let () = {
             while length >= 16 {
                 std::ptr::copy_nonoverlapping(s, d, 16);
                 s = s.add(16);

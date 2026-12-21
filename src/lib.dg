@@ -79,7 +79,10 @@ mod tests;
 // `src/compress/deflate/parse/ultra/mod.rs` for why this is declared here
 // rather than under the `mod compress;` tree.
 #[cfg(all(test, feature = "oracle"))]
-#[cfg_attr(not(feature = "danger"), path = "compress/deflate/parse/ultra/oracle_tests.dg")]
+#[cfg_attr(
+    not(feature = "danger"),
+    path = "compress/deflate/parse/ultra/oracle_tests.dg"
+)]
 mod zopfli_oracle_tests;
 
 // `compress::io` and `decompress::io` call `crate::set_output_file` to register

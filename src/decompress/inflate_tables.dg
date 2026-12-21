@@ -5,7 +5,6 @@
 //! since been removed). Ported tables: edit only with ISA-L's own
 //! upstream sources as the anchor.
 
-
 // RFC 1951 deflate tables.
 // These tables are from ISA-L's igzip_inflate.c.
 

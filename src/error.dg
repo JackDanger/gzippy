@@ -101,7 +101,6 @@ impl From<walkdir::Error> for GzippyError {
     }
 }
 
-
 #[allow(dead_code)]
 impl GzippyError {
     pub fn compression<T: fmt::Display>(msg: T) -> Self {

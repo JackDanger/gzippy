@@ -532,10 +532,7 @@ mod arena {
                 let mut s = slab_state().lock().unwrap();
                 s.live.insert(p as usize, (bs, align, HugeBackend::Rp));
             }
-            Ok(block(
-                unsafe { NonNull::new_unchecked(p) },
-                layout.size(),
-            ))
+            Ok(block(unsafe { NonNull::new_unchecked(p) }, layout.size()))
         }
 
         /// Returns true if `ptr` was a live slab block (now retained/released).
@@ -635,10 +632,7 @@ mod arena {
             if ptr.is_null() {
                 return Err(AllocError);
             }
-            Ok(block(
-                unsafe { NonNull::new_unchecked(ptr) },
-                layout.size(),
-            ))
+            Ok(block(unsafe { NonNull::new_unchecked(ptr) }, layout.size()))
         }
 
         unsafe fn deallocate(&self, ptr: NonNull<u8>, layout: Layout) {

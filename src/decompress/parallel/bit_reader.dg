@@ -1,4 +1,3 @@
-
 //! Fast LSB-first DEFLATE bit reader — port of rapidgzip's `core/BitReader.hpp`.
 //!
 //! Shared across the parallel modules (block-boundary validation, the Huffman

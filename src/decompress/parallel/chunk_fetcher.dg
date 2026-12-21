@@ -303,9 +303,7 @@ fn reaper_page_size() -> usize {
         }
     };
     #[cfg(not(unix))]
-    let page_size = {
-        4096
-    };
+    let page_size = { 4096 };
     page_size
 }
 
@@ -2013,7 +2011,10 @@ fn confirmed_predecessor_window(
 /// offsets have a published window.
 #[cfg(parallel_sm)]
 fn chunk_consumer_handoff_bit(chunk: &ChunkData) -> usize {
-    super::window_handoff::predecessor_key(chunk.encoded_offset_bits, chunk.max_acceptable_start_bit)
+    super::window_handoff::predecessor_key(
+        chunk.encoded_offset_bits,
+        chunk.max_acceptable_start_bit,
+    )
 }
 
 /// Marker chunks eligible for prefetch post-process (vendor

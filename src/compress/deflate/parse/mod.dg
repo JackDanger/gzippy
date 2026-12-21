@@ -664,7 +664,7 @@ pub(super) fn compress(
         // to the `not(feature)` arm when no `GZIPPY_L1TUNE_*` env var is set.
         Strategy::Fast => {
             #[cfg(not(feature = "l1-tune"))]
-            let _ = {
+            let () = {
                 let bucket2 = fast::Bucket2Cfg {
                     enabled: params.fast_bucket2,
                     gate_max_len: params.fast_bucket2_gate_max_len,
@@ -734,7 +734,7 @@ pub(super) fn compress(
                 }
             };
             #[cfg(feature = "l1-tune")]
-            let _ = {
+            let () = {
                 let t = fast::tune::get();
                 let bucket2 = fast::Bucket2Cfg {
                     enabled: params.fast_bucket2,

@@ -311,13 +311,9 @@ thread_local! {
 #[cfg_attr(not(feature = "anatomy-wall"), allow(dead_code))]
 pub fn near_opt_flushing() -> bool {
     #[cfg(feature = "anatomy-wall")]
-    let flushing = {
-        NEAR_OPT_FLUSH_ACTIVE.with(|c| c.get())
-    };
+    let flushing = { NEAR_OPT_FLUSH_ACTIVE.with(|c| c.get()) };
     #[cfg(not(feature = "anatomy-wall"))]
-    let flushing = {
-        false
-    };
+    let flushing = { false };
     flushing
 }
 

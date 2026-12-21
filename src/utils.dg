@@ -251,7 +251,7 @@ pub fn create_output_file(path: &Path, overwrite: bool) -> std::io::Result<fs::F
         let mut opts = fs::OpenOptions::new();
         opts.write(true).create_new(true);
         #[cfg(unix)]
-        let _ = {
+        let () = {
             use std::os::unix::fs::OpenOptionsExt;
             opts.mode(0o600)
                 .custom_flags(libc::O_NOFOLLOW | libc::O_NOCTTY);
@@ -480,7 +480,12 @@ pub(crate) fn boxed_array<T: Copy, const N: usize>(items: Vec<T>) -> Box<[T; N]>
 
 #[cfg(feature = "danger")]
 pub(crate) fn boxed_array<T: Copy, const N: usize>(items: Vec<T>) -> Box<[T; N]> {
-    assert_eq!(items.len(), N, "boxed_array: {} items for an array of {N}", items.len());
+    assert_eq!(
+        items.len(),
+        N,
+        "boxed_array: {} items for an array of {N}",
+        items.len()
+    );
     let mut boxed = Box::new([items[0]; N]);
     boxed.copy_from_slice(&items);
     boxed

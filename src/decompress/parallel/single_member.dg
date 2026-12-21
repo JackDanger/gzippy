@@ -557,9 +557,7 @@ pub(crate) fn cpu_is_amd() -> bool {
 #[cfg_attr(not(parallel_sm), allow(dead_code))]
 fn arch_crossover_margin_default() -> f64 {
     #[cfg(target_arch = "aarch64")]
-    let margin = {
-        0.0
-    };
+    let margin = { 0.0 };
     #[cfg(not(target_arch = "aarch64"))]
     let margin = {
         if cpu_is_amd() {
@@ -618,7 +616,7 @@ const PARALLEL_MID_BAND_MIN_CROSSOVER: f64 = 4.0;
 #[cfg_attr(not(parallel_sm), allow(dead_code))]
 pub(crate) fn arch_mid_band_low_default() -> u64 {
     #[cfg(not(target_arch = "aarch64"))]
-    let _ = {
+    let () = {
         if cpu_is_amd() {
             return PARALLEL_MID_BAND_LOW_AMD;
         }

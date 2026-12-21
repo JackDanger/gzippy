@@ -331,7 +331,7 @@ pub(crate) fn hc_matchfinder_longest_match(
         // reloaded from the stack on every step.
         matchptr = unsafe { in_base_ptr.offset(cur_node4 as isize) };
         #[cfg(not(feature = "ladder-tune"))]
-        let _ = {
+        let () = {
             loop {
                 bump!(local.attempts);
                 if unsafe { load_u32_ptr(matchptr) } == seq4 {
@@ -418,7 +418,7 @@ pub(crate) fn hc_matchfinder_longest_match(
         // `nice_len` exit, where the pipeline has already paid one extra chain
         // load the classic walk defers — the same accounting the legacy walk has.
         #[cfg(feature = "ladder-tune")]
-        let _ = {
+        let () = {
             bump!(local.chain_reads);
             let ni = (cur_node4 as i32 & (MATCHFINDER_WINDOW_SIZE - 1)) as usize;
             debug_assert!(ni < mf.tables.next_tab.len());

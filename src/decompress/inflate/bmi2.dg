@@ -25,13 +25,9 @@ pub fn extract_bits_fallback(val: u64, n: u8) -> u64 {
 #[cfg(target_arch = "x86_64")]
 pub fn has_bmi2() -> bool {
     #[cfg(target_feature = "bmi2")]
-    let supported = {
-        true
-    };
+    let supported = { true };
     #[cfg(not(target_feature = "bmi2"))]
-    let supported = {
-        std::is_x86_feature_detected!("bmi2")
-    };
+    let supported = { std::is_x86_feature_detected!("bmi2") };
     supported
 }
 
@@ -58,9 +54,7 @@ pub fn extract_bits(val: u64, n: u8) -> u64 {
         unsafe { std::arch::x86_64::_bzhi_u64(val, n as u32) }
     };
     #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2")))]
-    let bits = {
-        extract_bits_fallback(val, n)
-    };
+    let bits = { extract_bits_fallback(val, n) };
     bits
 }
 
@@ -85,9 +79,7 @@ pub fn decode_extra_bits(saved_bitbuf: u64, codeword_bits: u8, extra_bits: u8) -
     // this compiles to a single `bzhi` instruction; otherwise to a
     // mask-and-AND.
     #[cfg(all(target_arch = "x86_64", target_feature = "bmi2"))]
-    let bits = unsafe {
-        std::arch::x86_64::_bzhi_u64(shifted, extra_bits as u32)
-    };
+    let bits = unsafe { std::arch::x86_64::_bzhi_u64(shifted, extra_bits as u32) };
     #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2")))]
     let bits = {
         // Branchless mask: when extra_bits is 0, mask is 0.
@@ -111,9 +103,8 @@ pub fn decode_extra_bits(saved_bitbuf: u64, codeword_bits: u8, extra_bits: u8) -
 #[inline(always)]
 pub fn extract_varbits(saved_bitbuf: u64, codeword_bits: u8, total_bits: u8) -> u64 {
     #[cfg(all(target_arch = "x86_64", target_feature = "bmi2"))]
-    let bits = unsafe {
-        std::arch::x86_64::_bzhi_u64(saved_bitbuf, total_bits as u32) >> codeword_bits
-    };
+    let bits =
+        unsafe { std::arch::x86_64::_bzhi_u64(saved_bitbuf, total_bits as u32) >> codeword_bits };
     #[cfg(not(all(target_arch = "x86_64", target_feature = "bmi2")))]
     let bits = {
         let mask = (1u64 << total_bits).wrapping_sub(1);

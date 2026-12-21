@@ -155,17 +155,17 @@ pub fn prefetch_write(ptr: *const u8) {
     #[cfg(target_arch = "x86_64")]
     // SAFETY: `_mm_prefetch` is a pure hint; any address is accepted, it cannot
     // fault, and it touches no architectural state.
-    let _ = unsafe {
+    let () = unsafe {
         core::arch::x86_64::_mm_prefetch::<{ core::arch::x86_64::_MM_HINT_ET0 }>(ptr as *const i8);
     };
     #[cfg(target_arch = "aarch64")]
     // Use a separate noinline function to prevent the compiler from
     // eliminating the prfm when inlined into the hot loop.
-    let _ = unsafe {
+    let () = unsafe {
         aarch64_prefetch_l1(ptr);
     };
     #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    let _ = {
+    let () = {
         let _ = ptr;
     };
 }
