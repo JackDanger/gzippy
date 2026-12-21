@@ -432,6 +432,9 @@ mod imp {
                 //    own arms) ⇒ ref model needs no change.
                 "mov {ret}, 1",                       // speculative BOUNDARY (hoisted, once)
                 // ── iteration top: guards (E4) ──────────────────────────
+                // Align the back edge target independently of surrounding
+                // functions. Only the entry path executes any padding.
+                ".p2align 6",
                 "2:",
                 "cmp {dst}, qword ptr [{ctx} + 16]",  // dst vs out_lim
                 "jae 9f",
