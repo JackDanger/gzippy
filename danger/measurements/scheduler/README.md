@@ -59,7 +59,59 @@ inputs, so the shipped build retains the original cap.
 
 ## How the compilers compare
 
-### With x86-64 paths enabled
+### The current x86-64 comparison
+
+One change in [Danger LLVM](https://github.com/JackDanger/danger/commit/5c9657ef)
+cut the median time to decode the reference stream from **399.28 to 189.23 ms**.
+That is 52.6% less time comparing medians, or 2.11 times the throughput.
+The input, gzippy source, dependencies and scheduling policy were unchanged.
+The build won all 20 pairs against both the previous LLVM compiler and
+default rustc, and 19 of 20 against Rattle.
+
+| [Eight AMD cores](narrow.csv), median ms | rustc | rustc x86-64-v3 | Rattle O3 | Previous LLVM | Updated LLVM |
+|---|---:|---:|---:|---:|---:|
+| Two blocks | 14.28 | 13.94 | 13.23 | 12.63 | 12.62 |
+| Many small blocks | 100.72 | 107.49 | 103.23 | 105.85 | 106.58 |
+| Full input, level 1 | 421.01 | 434.79 | 425.77 | 393.88 | 398.36 |
+| Full input, level 6 | 893.47 | 881.28 | 1,160.71 | 900.77 | 927.39 |
+| Decode | 269.98 | 218.62 | 216.70 | 399.28 | 189.23 |
+
+The compiler can use 16-bit additions to initialize markers while keeping
+the full array index. The [proof](https://github.com/JackDanger/danger/blob/5c9657ef/proofs/src/NarrowOffset.antt)
+shows the low bits agree even if the wide sum wraps. The [hardware counters](narrow-perf.csv)
+show decode instructions falling from 5.938 billion to 4.806 billion.
+The wall-time reduction was much larger than the change in total CPU
+time (−17.1% paired). One thread had been taking much longer than the
+rest. In a [per-thread profile](decode-workers.csv) the busiest thread
+spent an estimated 721 million cycles in `marker_decode_step` before the
+change and 85 million after. Across all threads the function fell from
+25.4% to 4.2% of sampled cycles. It was under 0.4% in both builds on
+the second Silesia encoding.
+
+Level 1 took 5.4% less time than default rustc in this batch, level 6
+took 3.8% more and small blocks took 5.8% more. The new rule only affected
+the decoder in gzippy. Relative to the previous LLVM compiler, level 6
+split 10 wins and 10 losses with a median paired change of −0.2%.
+Both versions executed about 33.94 billion instructions there.
+
+### Why the decode result varies
+
+A [second set of streams](streams.csv) used ten rounds per input. An
+alternative gzip file containing the **same Silesia tar bytes** took
+roughly 171 ms either way. At the parallel decoder's starting points,
+different compressed bytes lead to different amounts of work finding
+block boundaries and initializing markers. The 2.11× result applies
+to one encoding. It does not predict a speedup on arbitrary gzip files.
+
+| Decode, median ms | rustc | rustc x86-64-v3 | Rattle O3 | Previous LLVM | Updated LLVM |
+|---|---:|---:|---:|---:|---:|
+| Other Silesia encoding | 171.62 | 162.23 | 188.55 | 170.92 | 171.19 |
+| NASA HTTP logs | 220.54 | 205.63 | 354.48 | 215.60 | 219.36 |
+| Mixed files | 266.28 | 264.38 | 338.17 | 262.75 | 259.61 |
+| Model weights | 65.86 | 71.38 | 82.85 | 68.64 | 65.47 |
+| Airline data, Parquet | 598.64 | 592.44 | 682.87 | 694.54 | 671.65 |
+
+### Before narrowing the offset
 
 We built gzippy's [updated source](https://github.com/JackDanger/gzippy/commit/eb3c6174f53f)
 with the [Linux port scripts](../../README.md#building-with-rattle-on-linux).
@@ -191,8 +243,18 @@ after `5759e5b7`. The x86-64 builds also include `f5c20143`. The second
 rustc control sets `RUSTFLAGS=-Ctarget-cpu=x86-64-v3`. Run the harness
 below with `--rounds 20` and pass the four binaries as `rustc=...`,
 `rustc-v3=...`, `rattle=...`, `danger-llvm=...`. For the before/after
-test, replace `rustc-v3` with `previous-llvm`. Hardware counters were
+test on portable arrays, replace `rustc-v3` with `previous-llvm`. For
+`narrow.csv`, keep all five executables, with `previous-llvm` built
+before `5c9657ef` and `danger-llvm` built with that emitter.
+To test existing encodings, replace `--source` and `--cases` with
+`--gzip silesia-alt silesia.gz --gzip logs nasa-http-jul-aug-1995.log.gz`
+and any additional `--gzip NAME FILE` arguments. The harness streams
+each file through Python gzip as an independent reference, then verifies
+every program's output before timing. Hardware counters were
 collected separately with `perf stat -x, -e instructions:u,cycles:u,branches:u,branch-misses:u,cache-misses:u,context-switches`.
+For the thread breakdown, record a decode with `perf record -e cycles:u -F 3700`,
+sum the periods in `perf script -F tid,period,ip,sym` by thread and rank them
+by total cycles for each run. Each profile represents one extra process.
 
 From this branch, with `BASE` pointing to a checkout of the pre-port revision,
 `MAIN` pointing to the main revision and `INPUT` pointing to that tar file,

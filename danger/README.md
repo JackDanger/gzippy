@@ -40,6 +40,10 @@ after the scheduling changes. Decode stayed near 264 ms. Results varied
 on Intel. The [measurements](measurements/scheduler/README.md) separate
 these source changes from the comparison of three compiler backends.
 
+With gzippy's source fixed, a [compiler change](measurements/scheduler/README.md#the-current-x86-64-comparison)
+reduced the time to decode one gzip stream from 399 to 189 ms. A second
+encoding of exactly the same input took about 171 ms either way.
+
 ## Building with Rattle on Linux
 
 Fetch the dependencies once with `cargo fetch`. The scripts read `cfg-if`, `crc32fast` and the real

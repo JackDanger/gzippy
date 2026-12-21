@@ -10,9 +10,11 @@ from statistics import median
 CASES = {"two-blocks", "many-blocks", "compress-1", "compress-6", "decompress"}
 PAIR_BUILDS = {"rustc", "rattle", "previous-llvm", "danger-llvm"}
 MATCHED_BUILDS = {"rustc", "rustc-v3", "rattle", "danger-llvm"}
+OFFSET_BUILDS = MATCHED_BUILDS | {"previous-llvm"}
+STREAMS = {"silesia-alt", "logs", "mixed", "floats", "columnar"}
 
 
-def summarize(name, rounds, baseline, candidate, expected=None):
+def summarize(name, rounds, baseline, candidate, expected=None, cases=CASES):
     builds = defaultdict(lambda: defaultdict(dict))
     hashes = defaultdict(set)
     order = defaultdict(set)
@@ -39,7 +41,7 @@ def summarize(name, rounds, baseline, candidate, expected=None):
                 if not fullmatch(r"[0-9a-f]{64}", digest):
                     raise ValueError(f"missing or invalid output digest in {name} {case}")
                 hashes[case].add(digest)
-    if not builds or (expected and set(builds) != CASES):
+    if not builds or (expected and set(builds) != cases):
         raise ValueError(f"missing workloads in {name}")
     print(f"{name} ({candidate} vs {baseline})")
     for case, results in builds.items():
@@ -58,9 +60,9 @@ def summarize(name, rounds, baseline, candidate, expected=None):
               f"{sum(r < 0 for r in ratios)}/{rounds} faster")
 
 
-def counters():
+def counters(name, builds):
     samples = defaultdict(dict)
-    with Path(__file__).with_name("pair-perf.csv").open(newline="") as stream:
+    with Path(__file__).with_name(name + ".csv").open(newline="") as stream:
         for row in DictReader(stream):
             key = row["workload"], row["build"]
             i = int(row["round"])
@@ -71,9 +73,9 @@ def counters():
                 raise ValueError(f"invalid performance counters for {key} round {i}")
             samples[key][i] = values
     workloads = ("compress-1", "compress-6", "decompress")
-    if set(samples) != {(w, b) for w in workloads for b in PAIR_BUILDS}:
+    if set(samples) != {(w, b) for w in workloads for b in builds}:
         raise ValueError("incomplete set of performance counters")
-    print("AMD user instructions and cycles (billions)")
+    print(f"{name} AMD user instructions and cycles (billions)")
     for key, series in sorted(samples.items()):
         if set(series) != set(range(1, 6)):
             raise ValueError(f"missing or extra counter rounds for {key}")
@@ -93,4 +95,8 @@ if __name__ == "__main__":
     summarize("pairs-matched", 20, "rustc-v3", "danger-llvm", MATCHED_BUILDS)
     summarize("simd-enabled", 20, "rustc", "danger-llvm", MATCHED_BUILDS)
     summarize("arch-release", 20, "rustc", "danger-llvm", MATCHED_BUILDS | {"previous-rattle"})
-    counters()
+    summarize("narrow", 20, "previous-llvm", "danger-llvm", OFFSET_BUILDS)
+    summarize("narrow", 20, "rustc", "danger-llvm", OFFSET_BUILDS)
+    summarize("streams", 10, "previous-llvm", "danger-llvm", OFFSET_BUILDS, STREAMS)
+    counters("pair-perf", PAIR_BUILDS)
+    counters("narrow-perf", OFFSET_BUILDS)

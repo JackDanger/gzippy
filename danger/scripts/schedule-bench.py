@@ -50,6 +50,15 @@ def measure(command):
 
 def workloads(args, root):
     n = str(args.workers)
+    if args.gzip:
+        cases = []
+        for name, path in args.gzip:
+            path = path.resolve(strict=True)
+            with path.open("rb") as stream, gzip.open(path, "rb") as decoder:
+                print(f"{name} gzip SHA256 {digest(stream)}", flush=True)
+                expected = digest(decoder)
+            cases.append((name, ["-n", "-c", "-p", n, "-d", str(path)], expected))
+        return cases
     if args.source is None:
         return [("ring", ["ring", n], None), ("queue", ["queue", n], None)]
     data = args.source.resolve()
@@ -79,7 +88,10 @@ def workloads(args, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source", type=pathlib.Path, help="raw corpus for gzippy, omit for scheduler probes")
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument("--source", type=pathlib.Path, help="raw corpus for gzippy, omit inputs for scheduler probes")
+    inputs.add_argument("--gzip", action="append", nargs=2, metavar=("NAME", "FILE"),
+                        help="decode an existing gzip stream, repeat for additional encodings")
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--rounds", type=int, default=11)
     parser.add_argument("--cases", help="comma-separated subset of the workloads")
@@ -88,6 +100,11 @@ def main():
     args = parser.parse_args()
     if args.rounds < 1 or args.workers < 1:
         parser.error("rounds and workers must be positive")
+    if args.gzip:
+        names = {name for name, _ in args.gzip}
+        if "" in names or "serial" in names or len(names) != len(args.gzip):
+            parser.error("use a unique stream name other than 'serial' for each --gzip")
+        args.gzip = [(name, pathlib.Path(path)) for name, path in args.gzip]
     bins = {}
     for label, path in (spec.split("=", 1) for spec in args.executables):
         if not label or label in bins:
