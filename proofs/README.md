@@ -1,9 +1,13 @@
 # Scheduling arguments
 
-Run `proofs/check.sh` with `ANTT_HOME` pointing at the `antt` directory of a
-Rattle checkout. By default the script uses its release build. Set `ANTT`
-to use a different binary. It writes a temporary project and checks all
-theorems without a proof cache. No proof tool is needed to build gzippy.
+With [Danger](https://github.com/JackDanger/danger) checked out beside
+gzippy, run `proofs/check.sh`. It finds `danger/rattle/antt`, uses its
+release binary if present, and otherwise builds the matching checker with
+Cargo. The checker verifies 57 declarations in a temporary project with
+the proof cache disabled. Building gzippy itself needs no proof tools.
+
+For a checkout elsewhere, set `ANTT_HOME` to the absolute path of its
+`rattle/antt` directory. Set `ANTT` to select a specific checker executable.
 
 ## What the proofs cover
 

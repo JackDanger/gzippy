@@ -3,11 +3,25 @@
 # compiled caches go into the checkout.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd -P)
-: "${ANTT_HOME:=$here/../../danger-rattle/antt}"
-: "${ANTT:=$ANTT_HOME/target/release/antt}"
-if [[ ! -x "$ANTT" ]]; then ANTT=$(command -v "$ANTT" || command -v antt || true); fi
-if [[ ! -x "$ANTT" || ! -d "$ANTT_HOME/lib/native" ]]; then
-    echo 'Set ANTT_HOME to the antt directory in a Rattle checkout and ANTT to its built antt binary.' >&2
+: "${ANTT_HOME:=$here/../../danger/rattle/antt}"
+if [[ ! -d "$ANTT_HOME/lib/native" ]]; then
+    echo 'Cannot find the AnTT library. Clone https://github.com/JackDanger/danger beside gzippy or set ANTT_HOME to its rattle/antt directory.' >&2
+    exit 2
+fi
+if [[ -n "${ANTT:-}" ]]; then
+    if ! command -v "$ANTT" >/dev/null; then
+        echo "Cannot run ANTT=$ANTT. Set it to an executable or unset it to build the checker." >&2
+        exit 2
+    fi
+    checker=("$ANTT")
+elif [[ -x "$ANTT_HOME/target/release/antt" ]]; then
+    checker=("$ANTT_HOME/target/release/antt")
+elif [[ -f "$ANTT_HOME/Cargo.toml" ]] && command -v cargo >/dev/null; then
+    checker=(cargo run --locked --manifest-path "$ANTT_HOME/Cargo.toml" -p antt --bin antt --)
+elif command -v antt >/dev/null; then
+    checker=(antt)
+else
+    echo 'Install Cargo to build the checker automatically or set ANTT to a built antt executable.' >&2
     exit 2
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/gzippy-proofs.XXXXXXXX")
@@ -20,4 +34,4 @@ project = {"name":"gzippy_proofs", "mounts":{"std":str(lib), "native":str(lib / 
            "native-extensions":["nat"]}
 (pathlib.Path(sys.argv[2]) / "antt-project.json").write_text(json.dumps(project))
 PY
-"$ANTT" check --no-cache "$work/src"
+"${checker[@]}" check --no-cache "$work/src"

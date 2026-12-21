@@ -18,23 +18,27 @@ The separate Rattle port uses the same source files with the `danger` feature.
 
 ## Local build and checks
 
-Run these commands at the repository root with Danger and Rust installed.
+With Rust and Danger 0.1.20 or newer installed, start at the repository root.
 
 ```sh
-danger build --release --locked --bin gzippy
-python3 danger/scripts/roundtrip.py target/release/gzippy
+danger
 danger check
 danger test
+danger build --release --locked --bin gzippy
+python3 danger/scripts/roundtrip.py target/release/gzippy
 ```
 
-The round-trip check compares both directions with Python gzip using one
-and four workers. The model suite includes
-deliberately broken variants and checks each module in isolation. Native
-memory ordering, the full compression algorithm and I/O remain outside
-these models. Use Danger 0.1.19 or newer so `#[path]` loads the same
-ordinary Rust helpers as the production build. The [scheduling proofs](../proofs/README.md)
-cover arbitrary ring widths, queue order, completion notifications and
-predecessor lookup.
+`danger` lists the models and offers a failure to replay. `danger check`
+explores their default schedules locally. `danger test` checks each expected
+outcome, including deliberate bugs. No Rattle setup is needed. Use
+`danger check --cargo` for Cargo's type checker or `danger test --cargo` for
+the Rust tests. The round-trip test checks both directions against Python
+gzip with one and four workers.
+
+On eight AMD cores, median level-6 compression fell from 994 to 891 ms
+after the scheduling changes. Decode stayed near 264 ms. Results varied
+on Intel. The [measurements](measurements/scheduler/README.md) separate
+these source changes from the comparison of three compiler backends.
 
 ## Building with Rattle on Linux
 
@@ -42,7 +46,7 @@ Fetch the dependencies once with `cargo fetch`. The scripts read `cfg-if`, `crc3
 crates from Cargo's registry, at the versions `Cargo.lock` pins.
 
 - `RATTLE` names a Rattle compiler.
-- `RATTLE_SOURCES` names the Rattle checkout it was built from. The LLVM build also needs that
+- `RATTLE_SOURCES` names the compiler sources at `rattle/rattle` in the Danger checkout. The LLVM build also needs that
   checkout's `bazel-bin/library`.
 
 ```sh
@@ -99,28 +103,35 @@ danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
 
 ## Source models
 
-List the cases without compiling, or focus on a single model. The JSON
-plan contains an argument array named `replay` for each check.
+| Module | Checks | What can go wrong |
+|---|---:|---|
+| [`infra::reorder_window`](../src/infra/reorder_window.dg) | 9 | A worker overwrites a slot early or misses cancellation |
+| [`infra::writer_wake`](../src/infra/writer_wake.dg) | 10 | A missed or stale wake lets the writer stall or read too early |
+| [`decompress::parallel::priority_dispatch`](../src/decompress/parallel/priority_dispatch.dg) | 6 | A queued job runs twice or out of priority order |
+| [`decompress::parallel::window_handoff`](../src/decompress/parallel/window_handoff.dg) | 6 | The writer sees an unresolved marker or the wrong decode window |
+| [`decompress::parallel::completion`](../src/decompress/parallel/completion.dg) | 8 | A consumer sleeps through a publication or returns before the result |
+
+Try a broken variant. Both commands intentionally exit with status 1 and
+show the schedule. The first deadlocks. The second violates `priority_order`.
 
 ```sh
-danger check
-danger test --list --json
-danger check
-danger test --module infra::reorder_window
-danger check
-danger test --module decompress::parallel::priority_dispatch
-danger check
-danger test --module decompress::parallel::window_handoff
+danger check --variant skip_recheck
+danger check --variant reverse_priority
 ```
 
-The compression ring model checks slot reuse, ordered writes, cancellation and
-termination in a bounded sequentially consistent instance. It includes a
-TLA+-style specification and a P-style lifecycle monitor. The decode thread
-pool model checks priority order, FIFO within a priority, and exactly-once
-completion for a fixed queue. The pool model starts with all tasks queued
-and leaves submission, worker parking and shutdown outside its scope. The
-window handoff model checks that one marker is resolved from the window at the
-actual decode start before the writer can read the output.
+To run only one model or list all replay commands without compiling, use
+
+```sh
+danger test --module infra::reorder_window
+danger test --list --json
+```
+
+The JSON plan includes a `replay` argument array for each check. The models
+explore bounded, sequentially consistent executions in isolation. The ring
+also has a TLA+-style specification and a P-style lifecycle monitor. The
+[AnTT proofs](../proofs/README.md) cover scheduling rules beyond those
+bounds, including reuse across arbitrary ring widths. Native memory
+ordering, the full codec and file I/O remain outside these arguments.
 
 ## Limits of the Linux port
 
