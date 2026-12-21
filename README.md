@@ -21,8 +21,9 @@ danger build --release --locked --bin gzippy
 ```
 
 The first command finds five scheduler models. The second explores their
-default schedules. The third checks all 39 expectations, including known
-failures. The last builds the native gzip binary with Cargo and rustc.
+default schedules. On a fresh install the third checks all 39 local
+expectations, including known failures. The last builds the native gzip
+binary with Cargo and rustc.
 
 See the [port guide](danger/README.md) for a deadlock replay and round-trip
 test, the [proofs](proofs/README.md) for the scheduling arguments, and

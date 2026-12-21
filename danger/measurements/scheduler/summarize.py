@@ -1,5 +1,5 @@
 """Verify the samples, then report medians and within-round differences."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from csv import DictReader
 from math import isfinite
 from pathlib import Path
@@ -8,8 +8,10 @@ from statistics import median
 
 
 CASES = {"two-blocks", "many-blocks", "compress-1", "compress-6", "decompress"}
+FULL_INPUT = {"compress-1", "compress-6", "decompress"}
 PAIR_BUILDS = {"rustc", "rattle", "previous-llvm", "danger-llvm"}
 MATCHED_BUILDS = {"rustc", "rustc-v3", "rattle", "danger-llvm"}
+PORT_BUILDS = MATCHED_BUILDS | {"main", "before"}
 DIRECT_BUILDS = MATCHED_BUILDS | {"no-asm"}
 REUSE_BUILDS = MATCHED_BUILDS | {"previous-llvm", "writev"}
 OFFSET_BUILDS = MATCHED_BUILDS | {"previous-llvm"}
@@ -20,6 +22,7 @@ def summarize(name, rounds, baseline, candidate, expected=None, cases=CASES):
     builds = defaultdict(lambda: defaultdict(dict))
     hashes = defaultdict(set)
     order = defaultdict(set)
+    positions = Counter()
     with Path(__file__).with_name(name + ".csv").open(newline="") as stream:
         for row in DictReader(stream):
             case, label = row["workload"], row["build"]
@@ -38,6 +41,7 @@ def summarize(name, rounds, baseline, candidate, expected=None, cases=CASES):
                         or not 1 <= position <= len(expected) or position in order[case, i]):
                     raise ValueError(f"invalid sample in {name} {case} {label} round {i}")
                 order[case, i].add(position)
+                positions[case, label, position] += 1
             if name not in ("scheduler", "intel"):
                 digest = row["validated_sha256"]
                 if not fullmatch(r"[0-9a-f]{64}", digest):
@@ -53,12 +57,19 @@ def summarize(name, rounds, baseline, candidate, expected=None, cases=CASES):
             raise ValueError(f"unverified output or different bytes for {case}")
         if any(set(rows) != set(range(1, rounds + 1)) for rows in results.values()):
             raise ValueError(f"missing or extra rounds for {case}")
+        if expected and rounds % len(expected) == 0:
+            for label in expected:
+                for position in range(1, len(expected) + 1):
+                    if positions[case, label, position] != rounds // len(expected):
+                        raise ValueError(f"unbalanced order in {name} {case} {label}")
         base, new = results[baseline], results[candidate]
         ratios = [new[i] / wall - 1 for i, wall in base.items()]
         times = ", ".join(
             f"{label} {median(samples.values()):.2f}" for label, samples in sorted(results.items())
         )
-        print(f"  {case}   {times} ms   paired {median(ratios):+.1%}   "
+        elapsed = median(new.values()) / median(base.values())
+        print(f"  {case}   {times} ms   time {elapsed-1:+.1%}   "
+              f"throughput {1/elapsed:.3f}x   paired {median(ratios):+.1%}   "
               f"{sum(r < 0 for r in ratios)}/{rounds} faster")
 
 
@@ -106,6 +117,9 @@ def counters(name, builds):
 
 
 if __name__ == "__main__":
+    for base, candidate in [("before", "danger-llvm"), ("before", "rustc"),
+                            ("rustc", "danger-llvm"), ("main", "danger-llvm")]:
+        summarize("combined-run", 24, base, candidate, PORT_BUILDS, FULL_INPUT)
     summarize("native", 12, "before", "danger")
     summarize("portable", 12, "rustc", "danger-llvm")
     summarize("scheduler", 16, "before", "danger")

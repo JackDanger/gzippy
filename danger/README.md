@@ -39,15 +39,13 @@ Use `danger check --cargo` for Cargo's type checker or `danger test --cargo` for
 the Rust tests. The round-trip test checks both directions against Python
 gzip with one and four workers.
 
-On eight AMD cores, median level-6 compression fell from 994 to 891 ms
-after the scheduling changes. Decode stayed near 264 ms. Results varied
-on Intel. The [measurements](measurements/scheduler/README.md) separate
-these source changes from the comparison of three compiler backends.
-
-In [direct CLI builds](measurements/scheduler/README.md#direct-cli-builds),
-Danger LLVM took 3.9% less time than rustc at level 1 and 2.3% more at
-level 6. It decoded one gzip stream in 184 ms against rustc's 257 ms.
-A second encoding of that input took 172 and 177 ms respectively.
+In [24 rounds on eight AMD cores](measurements/scheduler/README.md#end-to-end)
+the port built with Danger LLVM took 11.1% less time at level 1, 11.6%
+less at level 6 and 29.3% less to decode the reference gzip than gzippy
+before the scheduling changes. At level 6 the default rustc build of
+the port was fastest at 870 ms, ahead of LLVM at 892 ms. The
+[other inputs](measurements/scheduler/README.md#direct-cli-builds)
+show how much the decode result varies.
 
 With gzippy's source fixed, a [compiler change](measurements/scheduler/README.md#isolating-the-compiler-change)
 reduced the time to decode one gzip stream from 399 to 189 ms. A second

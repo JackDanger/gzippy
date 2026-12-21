@@ -1,9 +1,36 @@
 # Scheduling measurements on 21 December 2026
 
-The strongest result on the AMD machine was the ordered handoff. The same
-96,000 blocks passed through the real compressor scheduler in 54.11 ms,
-down from 86.16 ms. Compression also improved. Decompression was essentially
-unchanged. The effect varied by machine and by workload.
+## End to end
+
+On eight AMD EPYC 7282 cores the port built with Danger LLVM took **11.1%
+less time to compress at level 1**, **11.6% less at level 6** and **29.3%
+less to decode** the reference gzip than the same branch before the
+scheduler changes. That is 1.13×, 1.13× and 1.41× the original throughput.
+The fastest level 6 build used the new scheduler with rustc.
+
+| [24 rounds](combined-run.csv), median ms | Before | Port with rustc | Port with rustc x86-64-v3 | Port with Rattle O3 | Port with Danger LLVM | Main |
+|---|---:|---:|---:|---:|---:|---:|
+| Level 1 | 447.72 | 411.06 | 418.50 | 423.88 | **397.93** | 432.71 |
+| Level 6 | 1,009.82 | **870.43** | 880.77 | 1,167.57 | 892.34 | 940.81 |
+| Decode gzip level 6 | 263.73 | 267.74 | 221.10 | 217.47 | **186.54** | 269.10 |
+
+Each round ran all six binaries on the same 211,968,000 bytes of Silesia.
+Each binary ran in each position four times. All six produced identical
+bytes for each workload. Danger LLVM beat [the earlier branch](https://github.com/JackDanger/gzippy/commit/3f25e0ce7e5d)
+in 21, 19 and 24 rounds respectively. The percentages above compare the
+column medians. Median within-round changes were −9.0%, −10.0% and −30.1%.
+The [main branch](https://github.com/JackDanger/gzippy/commit/afa6e76e92b4)
+also includes a version change from 1.1.1 to 1.1.2.
+
+* **Scheduler changes alone.** Compare the first two columns. Both use rustc.
+  The updated scheduler cut compression time by 8.2% and 13.8%. Decode
+  took 1.5% longer. The default `danger build --release` produced the
+  same executable as Cargo on the updated source.
+* **Switching the backend on the port.** Against default rustc, LLVM took
+  3.2% less time at level 1, 2.5% more at level 6 and 30.3% less to decode.
+  Both non-Cargo backends use local replacement libraries and `--unproved`.
+  The [other gzip streams](#direct-cli-builds) show how much the result
+  depends on the input.
 
 ## What changed in gzippy
 
@@ -42,7 +69,8 @@ poorly on very short handoffs.
 The [scheduler probes](scheduler.csv) use the same
 [driver](../../scripts/scheduler_probe.dg) against each release library.
 The ring case copies and verifies 96,000 blocks of 64 bytes through the real
-ordered writer. The queue submits 24,000 jobs across nine priorities and
+ordered writer. The median dropped from 86.16 to 54.11 ms.
+The queue submits 24,000 jobs across nine priorities and
 checks every returned ticket. The queue went from 105.56 to 103.70 ms
 (10/16 paired wins). The ring won 15/16. The `initial` build uses the
 scheduling code at `a2628cc4` and `slots` uses `83456f5e` before the final
@@ -313,6 +341,13 @@ above, and a 211,968,000-byte Silesia tar file. The raw SHA-256 is
 `028bd002c89c9a909ccdbc2af0a223de285348edb014ccc8e27d297f52cb410f`.
 The `gzip -n -6` reference SHA-256 is
 `9e439362410f115fef11cfbd09bd5a046dfe3c9158462c262618897c87f3eeb3`.
+
+For `combined-run.csv` use the four current binaries described below
+and the two original Cargo builds for `before` and `main`. Pass them
+in the order `rustc`, `rattle`, `before`, `rustc-v3`, `main`, `danger-llvm`
+with `--rounds 24 --workers 8 --cases compress-1,compress-6,decompress`
+and `--source "$INPUT"`. Run `python3 danger/measurements/scheduler/summarize.py`
+to verify the samples and compute the tables.
 
 For `reuse-run.csv` and `reuse-streams.csv`, build at
 [gzippy 35b17e9b](https://github.com/JackDanger/gzippy/commit/35b17e9b)
