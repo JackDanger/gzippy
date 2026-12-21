@@ -61,6 +61,58 @@ inputs, so the shipped build retains the original cap.
 
 ### Direct CLI builds
 
+On eight AMD EPYC 7282 cores, the [Linux CLI build](../../README.md#build-directly-with-danger-on-linux)
+with Danger LLVM took **3.9% less time at level 1**, **2.3% more at
+level 6** and **28.5% less to decode the reference gzip** than default
+rustc. These percentages compare column medians. Within rounds the median
+changes were −2.9%, +2.7% and −29.8%. LLVM won 20, 5 and 24 of the 24
+rounds respectively. The second encoding of the same input reduced the
+decode advantage to 2.8%.
+
+| [24 rounds](reuse-run.csv), median ms | rustc | rustc x86-64-v3 | Rattle O3 | Danger LLVM | Previous LLVM | LLVM with only writev |
+|---|---:|---:|---:|---:|---:|---:|
+| Two blocks, level 1 | 13.51 | 14.32 | 12.73 | 12.03 | 11.94 | 12.01 |
+| Many small blocks, level 1 | 96.15 | 96.63 | 95.82 | 95.22 | 95.91 | 90.48 |
+| Full input, level 1 | 412.62 | 427.41 | 407.35 | 396.57 | 391.13 | 404.31 |
+| Full input, level 6 | 871.79 | 865.58 | 1,152.78 | 892.10 | 901.25 | 891.28 |
+| Decode gzip level 6 | 257.08 | 211.31 | 219.18 | 183.75 | 180.86 | 182.30 |
+
+| [12 rounds per decode](reuse-streams.csv), median ms | rustc | rustc x86-64-v3 | Rattle O3 | Danger LLVM | Previous LLVM | LLVM with only writev |
+|---|---:|---:|---:|---:|---:|---:|
+| Other Silesia encoding | 176.62 | 173.67 | 225.02 | 171.74 | 181.59 | 174.01 |
+| NASA HTTP logs | 203.07 | 196.81 | 452.14 | 197.51 | 199.81 | 197.64 |
+| Mixed files | 262.24 | 259.65 | 336.45 | 242.92 | 256.37 | 256.30 |
+| Model weights | 72.14 | 71.65 | 127.56 | 76.43 | 71.13 | 72.29 |
+| Airline data, Parquet | 593.65 | 593.89 | 690.95 | 599.31 | 678.10 | 686.11 |
+
+The short weights run was sensitive to timing. A [48-round repeat](weights-streams.csv)
+measured 70.76 ms for rustc, 74.43 for tuned rustc, 126.46 for Rattle
+and 71.67 for Danger LLVM. LLVM beat default rustc in 22 of 48 rounds.
+Every comparison rotated the order and verified identical output bytes.
+The Rattle and LLVM builds use the port's local libraries on the unproved
+path. They include runtime and dependency differences from Cargo.
+
+### Why the Parquet gap shrank
+
+The [port's writev fix](https://github.com/JackDanger/gzippy/commit/35b17e9b)
+replaced the loop of individual writes with a single system call per
+batch. A trace of the LLVM executable showed 196 vectored calls in place
+of 9,015 writes. The middle build with this fix alone still trailed rustc.
+The [allocator change](https://github.com/JackDanger/danger/commit/f02ec774)
+then let the runtime reuse empty two-megabyte segments across bursts
+instead of repeatedly unmapping and faulting them back in. Both the
+Rattle and LLVM columns use that change. The limit on shared empty
+segments stayed at 64.
+
+Against the build with just `writev`, this reduced Parquet decode from
+686.11 to 599.31 ms, a win in 12 of 12 rounds. Across [five separate
+memory measurements](reuse-memory.csv), median minor faults fell from
+234,084 to 75,381 and kernel CPU time from 0.78 to 0.28 seconds. Median
+peak RSS rose from 196,464 to 220,124 KiB. Rustc used 229,584 KiB.
+The decoder was still about 1% behind rustc. No one build led every case.
+
+### Before vectored writes and segment reuse
+
 On eight AMD EPYC 7282 cores, Danger LLVM took **6.5% less time at
 level 1**, **3.1% more at level 6** and **27.6% less to decode** the
 reference file than default rustc. Those are ratios of column medians.
@@ -261,6 +313,18 @@ above, and a 211,968,000-byte Silesia tar file. The raw SHA-256 is
 `028bd002c89c9a909ccdbc2af0a223de285348edb014ccc8e27d297f52cb410f`.
 The `gzip -n -6` reference SHA-256 is
 `9e439362410f115fef11cfbd09bd5a046dfe3c9158462c262618897c87f3eeb3`.
+
+For `reuse-run.csv` and `reuse-streams.csv`, build at
+[gzippy 35b17e9b](https://github.com/JackDanger/gzippy/commit/35b17e9b)
+with the Danger CLI at `c7c339ba` and the in-tree Rattle sources described
+below, including the heap change at `f02ec774`. Use the
+[direct build commands](../../README.md#build-directly-with-danger-on-linux)
+and the original Cargo dependencies for both rustc controls. As additional
+LLVM controls build `writev` with the earlier heap and `previous-llvm`
+with both the earlier heap and the previous port. For `weights-streams.csv`
+run only `--gzip floats weights.gz` for 48 rounds. For `reuse-memory.csv`
+run the same commands five times with GNU time's
+`%e %U %S %M %R %F %w %c` format and include Rattle with the earlier heap.
 
 For `direct-run.csv` and `direct-streams.csv`, follow the
 [direct build commands](../../README.md#build-directly-with-danger-on-linux)

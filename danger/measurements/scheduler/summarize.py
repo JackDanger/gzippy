@@ -11,6 +11,7 @@ CASES = {"two-blocks", "many-blocks", "compress-1", "compress-6", "decompress"}
 PAIR_BUILDS = {"rustc", "rattle", "previous-llvm", "danger-llvm"}
 MATCHED_BUILDS = {"rustc", "rustc-v3", "rattle", "danger-llvm"}
 DIRECT_BUILDS = MATCHED_BUILDS | {"no-asm"}
+REUSE_BUILDS = MATCHED_BUILDS | {"previous-llvm", "writev"}
 OFFSET_BUILDS = MATCHED_BUILDS | {"previous-llvm"}
 STREAMS = {"silesia-alt", "logs", "mixed", "floats", "columnar"}
 
@@ -61,6 +62,26 @@ def summarize(name, rounds, baseline, candidate, expected=None, cases=CASES):
               f"{sum(r < 0 for r in ratios)}/{rounds} faster")
 
 
+def memory():
+    cases = {"columnar", "mixed", "compress-1", "compress-6", "decompress"}
+    builds = {"rustc", "writev", "previous-rattle", "danger-llvm", "rattle"}
+    rows = defaultdict(dict)
+    with Path(__file__).with_name("reuse-memory.csv").open(newline="") as stream:
+        for row in DictReader(stream):
+            key, i = (row["workload"], row["build"]), int(row["round"])
+            values = int(row["minor_faults"]), float(row["kernel_s"]), int(row["max_rss_kib"])
+            if i in rows[key] or not all(isfinite(x) and x >= 0 for x in values):
+                raise ValueError("invalid memory measurement")
+            rows[key][i] = values
+    if set(rows) != {(case, build) for case in cases for build in builds}:
+        raise ValueError("missing memory measurements")
+    print("reuse-memory median minor faults, kernel seconds, peak RSS (KiB)")
+    for key, values in sorted(rows.items()):
+        if set(values) != set(range(1, 6)):
+            raise ValueError("expected five rounds per build and workload")
+        print(" ", *key, *map(median, zip(*values.values())))
+
+
 def counters(name, builds):
     samples = defaultdict(dict)
     with Path(__file__).with_name(name + ".csv").open(newline="") as stream:
@@ -101,5 +122,10 @@ if __name__ == "__main__":
     summarize("streams", 10, "previous-llvm", "danger-llvm", OFFSET_BUILDS, STREAMS)
     summarize("direct-run", 20, "rustc", "danger-llvm", DIRECT_BUILDS)
     summarize("direct-streams", 10, "rustc", "danger-llvm", DIRECT_BUILDS, STREAMS)
+    summarize("reuse-run", 24, "rustc", "danger-llvm", REUSE_BUILDS)
+    summarize("reuse-streams", 12, "rustc", "danger-llvm", REUSE_BUILDS, STREAMS)
+    summarize("reuse-streams", 12, "writev", "danger-llvm", REUSE_BUILDS, STREAMS)
+    summarize("weights-streams", 48, "rustc", "danger-llvm", REUSE_BUILDS, {"floats"})
+    memory()
     counters("pair-perf", PAIR_BUILDS)
     counters("narrow-perf", OFFSET_BUILDS)

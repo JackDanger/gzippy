@@ -41,8 +41,9 @@ on Intel. The [measurements](measurements/scheduler/README.md) separate
 these source changes from the comparison of three compiler backends.
 
 In [direct CLI builds](measurements/scheduler/README.md#direct-cli-builds),
-Danger LLVM took 6.5% less time than rustc at level 1 and 3.1% more at
-level 6. The decode results varied by input.
+Danger LLVM took 3.9% less time than rustc at level 1 and 2.3% more at
+level 6. It decoded one gzip stream in 184 ms against rustc's 257 ms.
+A second encoding of that input took 172 and 177 ms respectively.
 
 With gzippy's source fixed, a [compiler change](measurements/scheduler/README.md#isolating-the-compiler-change)
 reduced the time to decode one gzip stream from 399 to 189 ms. A second
