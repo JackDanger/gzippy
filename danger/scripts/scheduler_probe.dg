@@ -1,0 +1,43 @@
+// Compile against a release libgzippy with build-probe.py. Keep the
+// compressor cheap to expose scheduling, including splicing and copying.
+// Separate from the end-to-end measurements of the shipping codec.
+use gzippy::compress::deflate::bitstream::ChunkMeta;
+use gzippy::decompress::parallel::thread_pool::{ThreadPinning, ThreadPool};
+use gzippy::infra::scheduler::compress_parallel;
+
+fn ring(workers: usize) {
+    let input: Vec<_> = (0..(64 * 96_000)).map(|i| (i * 73) as u8).collect();
+    let output = compress_parallel(
+        &input,
+        64,
+        workers,
+        Vec::with_capacity(input.len()),
+        |_, block, _, _, out| {
+            out.extend_from_slice(block);
+            ChunkMeta::ALIGNED
+        },
+    )
+    .unwrap();
+    assert_eq!(input, output);
+}
+
+fn queue(workers: usize) {
+    let pool = ThreadPool::new(workers, ThreadPinning::new());
+    let futures: Vec<_> = (0..24_000)
+        .map(|ticket: u32| pool.submit(move || ticket, (ticket % 9) as i32))
+        .collect();
+    for (i, future) in futures.into_iter().enumerate() {
+        assert_eq!(future.wait().unwrap(), i as u32);
+    }
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let operation = args.next().unwrap();
+    let workers = args.next().unwrap().parse().unwrap();
+    match operation.as_str() {
+        "ring" => ring(workers),
+        "queue" => queue(workers),
+        _ => panic!("supply ring or queue and a worker count"),
+    }
+}
