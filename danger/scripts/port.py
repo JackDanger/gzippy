@@ -52,7 +52,7 @@ def main():
                     open(path, "w", encoding="utf-8").write(new)
                 # The fork treats a .dg root as a single model. Give its
                 # Rust module loader ordinary names, leaving the model intact.
-                if name.endswith(".dg") and name != "reorder_window.dg":
+                if path == os.path.join(output, "src", "main.dg"):
                     os.symlink(name, path[:-3] + ".rs")
     for group in ("crates", "stubs"):
         for crate in os.listdir(os.path.join(repo, "danger", group)):
