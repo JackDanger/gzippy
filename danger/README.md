@@ -1,12 +1,12 @@
 # gzippy in Danger
 
-This branch builds gzippy with Danger, the Rust dialect of the Rattle compiler, alongside the
-ordinary Cargo build. Both compilers read the checked-in `.dg` sources. Cargo
-uses explicit module paths for the shared Rust syntax, and Rattle discovers
-Danger modules by filename.
+On this branch the [Danger CLI](https://github.com/JackDanger/danger) can build
+gzippy with Cargo and rustc, then explore the worker schedules in three
+models. Cargo reads the checked-in `.dg` files through explicit module paths.
+The separate Rattle port uses the same source files with the `danger` feature.
 
 - **`src/`** keeps gzippy's own code. Where Danger can't yet express something, the code has a
-  second form behind the `danger` feature. Only Danger builds enable that feature.
+  second form behind the `danger` feature. Only the Rattle port enables that feature.
 - **`danger/crates`** replaces the nine crates gzippy depends on, covering only what gzippy calls:
   `memchr`, `memmap2`, `num_cpus`, `core_affinity`, `filetime`, `walkdir`, `libc`,
   `rpmalloc_sys` and `allocator_api2`.
@@ -23,13 +23,14 @@ Run these commands at the repository root with Danger and Rust installed.
 ```sh
 danger build --release --locked --bin gzippy
 python3 danger/scripts/roundtrip.py target/release/gzippy
-danger test src/infra/reorder_window.dg
+danger test --explorer local
 ```
 
-The host build uses Cargo and rustc. The round-trip check compares both
-directions with Python gzip. The scheduler check explores two workers and
-one slot under sequential consistency. Native memory ordering and I/O are
-outside the model.
+The round-trip check compares both directions with Python gzip using one
+and four workers. The model suite checks 21 expectations, including
+deliberately broken variants. It checks each module in isolation. Native
+memory ordering, the full compression algorithm and I/O remain outside
+these models.
 
 ## Building with Rattle on Linux
 
@@ -94,10 +95,14 @@ danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
 
 ## Source models
 
+List the cases without compiling, or focus on a single model. The JSON
+plan contains an argument array named `replay` for each check.
+
 ```sh
-~/www/danger/danger test src/infra/reorder_window.dg
-~/www/danger/danger test src/decompress/parallel/priority_dispatch.dg
-~/www/danger/danger test src/decompress/parallel/window_handoff.dg
+danger test --explorer local --list --json
+danger test --explorer local --module infra::reorder_window
+danger test --explorer local --module decompress::parallel::priority_dispatch
+danger test --explorer local --module decompress::parallel::window_handoff
 ```
 
 The compression ring model checks slot reuse, ordered writes, cancellation and
@@ -109,19 +114,14 @@ and leaves submission, worker parking and shutdown outside its scope. The
 window handoff model checks that one marker is resolved from the window at the
 actual decode start before the writer can read the output.
 
-## What Danger can't express yet
+## Limits of the Linux port
 
-Each gap is something Danger's library or its compiler's theorem lacks. The `danger` feature
-and the replacements work around it.
-
-- **A mapping past the file's end:** `memmap2` maps through `std::fs::map_file`, which maps exactly
-  the file's length. So `MmapOptions::len` past the end is refused, where the real crate reads
-  zeros to the end of the last page. gzippy's tail-pad fast path then falls back to the plain map.
-  The memmap2 differential test's lengths past the end differ for this reason.
-- **Ending by a signal:** no signal handler is installed, so an interrupted run leaves its partial
-  output file behind. `std::signal::Signals` and a waiting thread could remove it, but `raise`
-  still exits with status 128 plus the signal number: the backend's theorem has no run that ends
-  by the program's own signal.
+- When a mapping extends into the unused tail of the last 4 KiB page, the
+  replacement `memmap2` copies the file into a zero-padded buffer. It
+  refuses longer mappings. Ordinary mappings still borrow the file bytes.
+- A thread waits for SIGINT, SIGTERM and SIGHUP and attempts to remove
+  the partial output. On interruption the process exits with status
+  128 plus the signal number. A parent process sees a normal exit.
 - **`writev`, `vmsplice`:** both run as a series of `write` calls.
 - **Unsized types:** `Allocator::allocate` returns `NonNull<u8>` rather than `NonNull<[u8]>`;
   `rpmalloc_alloc.rs` has both forms. `dyn` casts and `Error::source` are left out.

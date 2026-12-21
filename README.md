@@ -8,6 +8,17 @@ Six names: `gzippy`, `gzip`, `gunzip`, `ungzippy`, `gzcat`, `zcat`.
 
 Standard gzip streams. RFC 1952.
 
+## Build the Danger branch
+
+With [Danger](https://github.com/JackDanger/danger) and Rust installed, build the same sources through Cargo and check three bounded scheduler models.
+
+```sh
+danger build --release --locked --bin gzippy
+danger test --explorer local
+```
+
+See [the port guide](danger/README.md) for gzip interoperability tests, failure replays and the separate Linux compiler build.
+
 ## Install
 
 ```bash
