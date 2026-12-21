@@ -1,6 +1,7 @@
 #![allow(non_camel_case_types)]
 
 use std::fs::File;
+use std::io::IoSlice;
 use std::os::fd::FromRawFd;
 use std::os::linux;
 
@@ -48,7 +49,6 @@ pub const SPLICE_F_NONBLOCK: u32 = 2;
 pub const SPLICE_F_GIFT: u32 = 8;
 
 const PAGE_BYTES: c_long = 4096;
-const MOST_IO_VECTORS: c_long = 1024;
 
 fn returned(answer: isize) -> isize {
     if (-4095..0).contains(&answer) {
@@ -82,7 +82,7 @@ pub unsafe fn lseek(fd: c_int, offset: off_t, whence: c_int) -> off_t {
 pub unsafe fn sysconf(name: c_int) -> c_long {
     match name {
         _SC_PAGESIZE => PAGE_BYTES,
-        _SC_IOV_MAX => MOST_IO_VECTORS,
+        _SC_IOV_MAX => linux::IOV_MAX as c_long,
         _ => -1,
     }
 }
@@ -104,25 +104,24 @@ pub unsafe fn writev(fd: c_int, iov: *const iovec, iovcnt: c_int) -> ssize_t {
 }
 
 pub unsafe fn vmsplice(fd: c_int, iov: *const iovec, nr_segs: size_t, flags: u32) -> ssize_t {
+    // gzippy passes flags = 0. Copy into the pipe so the kernel never retains our pages.
     let _ = flags;
     write_vectors(fd, iov, nr_segs)
 }
 
 unsafe fn write_vectors(fd: c_int, iov: *const iovec, count: usize) -> ssize_t {
-    let mut total: isize = 0;
-    for index in 0..count {
-        let entry = iov.add(index).read();
-        let bytes = std::slice::from_raw_parts(entry.iov_base as *const u8, entry.iov_len);
-        let wrote = linux::write(fd as u32, bytes);
-        if wrote < 0 {
-            return if total > 0 { total } else { -1 };
-        }
-        total += wrote;
-        if (wrote as usize) < entry.iov_len {
-            break;
-        }
+    // Linux still checks fd for an empty list, whose pointer may be null.
+    if count == 0 {
+        return returned(linux::writev(fd as u32, &[]));
     }
-    total
+    // Rattle clamps oversized lists. libc must reject them, including negative iovcnt.
+    if count > linux::IOV_MAX || iov.is_null() {
+        return -1;
+    }
+    // SAFETY: Rattle's IoSlice and iovec are both repr(C) with a raw pointer
+    // followed by usize. The caller keeps the array and its buffers live for this call.
+    let buffers = std::slice::from_raw_parts(iov as *const IoSlice<'_>, count);
+    returned(linux::writev(fd as u32, buffers))
 }
 
 pub unsafe fn pipe(fds: *mut c_int) -> c_int {

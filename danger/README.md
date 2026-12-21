@@ -180,7 +180,8 @@ ordering, the full codec and file I/O remain outside these arguments.
 - A thread waits for SIGINT, SIGTERM and SIGHUP and attempts to remove
   the partial output. On interruption the process exits with status
   128 plus the signal number. A parent process sees a normal exit.
-- **`writev`, `vmsplice`:** both run as a series of `write` calls.
+- `writev` submits each batch in one Linux system call. The `vmsplice`
+  fallback uses `writev` to copy bytes into the pipe without lending pages.
 - **Unsized types:** `Allocator::allocate` returns `NonNull<u8>` rather than `NonNull<[u8]>`;
   `rpmalloc_alloc.rs` has both forms. `dyn` casts and `Error::source` are left out.
 - **`io::Error::last_os_error`:** under `danger`, the output writer's errors carry no errno.
