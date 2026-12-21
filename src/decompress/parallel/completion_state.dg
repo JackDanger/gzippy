@@ -1,0 +1,38 @@
+//! Called with the completion mutex held in both the decoder and its model.
+//! The generation is a snapshot, compared for equality even across wraparound.
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Completion {
+    pub generation: u64,
+    sleepers: usize,
+}
+
+impl Completion {
+    #[cfg(test)]
+    pub fn registered(&self) -> usize {
+        self.sleepers
+    }
+
+    /// Recheck under the mutex *before* registering to park.
+    #[inline]
+    pub fn register(&mut self, snapshot: u64) -> bool {
+        if self.generation != snapshot {
+            return false;
+        }
+        self.sleepers += 1;
+        true
+    }
+
+    #[inline]
+    pub fn leave(&mut self) {
+        self.sleepers -= 1;
+    }
+
+    /// A consumer arriving after this change sees the new generation.
+    /// Only already registered consumers can need a notification.
+    #[inline]
+    pub fn complete(&mut self) -> bool {
+        self.generation = self.generation.wrapping_add(1);
+        self.sleepers != 0
+    }
+}

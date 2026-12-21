@@ -132,6 +132,11 @@ Makefile). Without access to that box, run `make ship-local` — steps 1–5
 + timing vs pigz across T1/T4 × 1 MiB/10 MiB. Run it before any
 decompression-routing change.
 
+If you change how the compressor reuses a slot or how a worker waits,
+[check the scheduling models](proofs/README.md). The five models share
+decision functions with the native code. The Danger and AnTT tools are
+optional for a normal Cargo build.
+
 ## PR workflow
 
 `main` is protected — every change goes through a PR. The pre-push hook

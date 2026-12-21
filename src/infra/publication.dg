@@ -1,0 +1,10 @@
+//! A slot cycles through these states once per ticket. Only its writer
+//! can register a wait or reset a ready slot for the next lap.
+pub const WRITING: u8 = 0;
+pub const WAITING: u8 = 1;
+pub const READY: u8 = 2;
+
+#[inline]
+pub fn needs_wake(previous: u8) -> bool {
+    previous == WAITING
+}

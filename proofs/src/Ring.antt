@@ -1,0 +1,125 @@
+from Prim.Native.Nat use ℕ, max, min, suc, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
+from native.Nat use add-mod_right, lt_of_not-le, mod-add-div, mul-le-mul_left, mul-suc
+from std.List use List, [], ◌∷◌
+from std.Logic use ◌⊎◌, ◌≢◌
+from std.Path use ap, refl, sym, ◌≡◌, ◌∙◌
+
+-- The compressor assigns ticket b to slot b % w. Distinct tickets using
+-- one slot differ by at least a full window, even if they are many laps apart.
+pub later_lap : (a b w : ℕ) → a < b → a % w ≡ b % w → a / w < b / w
+later_lap a b w lt same =
+    lt_of_not-le λ le. omega (mod-add-div a w, mod-add-div b w, mul-le-mul_left w le)
+
+pub separated : (a b w : ℕ) → a < b → a % w ≡ b % w → a + w ≤ b
+separated a b w lt same =
+    omega (mod-add-div a w, mod-add-div b w, mul-suc w (a / w),
+           mul-le-mul_left w (later_lap a b w lt same))
+
+-- Natural subtraction saturates at zero. The previous guard evaluates
+-- b.saturating_sub(prefix) every poll. After the initial lap the new guard
+-- can instead compare a fixed predecessor with the published prefix.
+pub fixed_guard : (b w prefix : ℕ) → w ≤ b → 0 < w →
+    b - prefix < w → b - w < prefix
+fixed_guard b w prefix reused positive old = omega
+
+pub no_early_entry : (b w prefix : ℕ) → 0 < w →
+    (b < w) ⊎ (b - w < prefix) → b - prefix < w
+no_early_entry b w prefix positive ok = omega
+
+pub every_older_occupant_released : (a b w prefix : ℕ) →
+    a < b → a % w ≡ b % w → (b < w) ⊎ (b - w < prefix) → a < prefix
+every_older_occupant_released a b w prefix lt same ok =
+    omega (separated a b w lt same)
+
+pub next_ticket_can_enter : (b w : ℕ) → 0 < w → w ≤ b → b - w < b
+next_ticket_can_enter b w positive reused = omega
+
+pub published_count_fits : (b total limit : ℕ) → b < total → total ≤ limit → suc b ≤ limit
+published_count_fits b total limit in_range fits = omega
+
+-- One in-order writer. It can observe a stall, finish the next splice
+-- and reset, or stop on cancellation. Record every observable prefix.
+pub data Step : Type 0 where
+    stall : Step
+    release : Step
+    cancel : Step
+
+abbrev pub increment : List Step → ℕ → List ℕ
+increment [] n = n ∷ []
+increment (stall ∷ rest) n = n ∷ increment rest n
+increment (release ∷ rest) n = n ∷ increment rest (suc n)
+increment (cancel ∷ rest) n = n ∷ []
+
+abbrev pub publish : List Step → ℕ → ℕ → List ℕ
+publish [] ticket n = n ∷ []
+publish (stall ∷ rest) ticket n = n ∷ publish rest ticket n
+publish (release ∷ rest) ticket n = n ∷ publish rest (suc ticket) (suc ticket)
+publish (cancel ∷ rest) ticket n = n ∷ []
+
+pub single_writer_store : (steps : List Step) (n : ℕ) →
+    publish steps n n ≡ increment steps n
+single_writer_store [] n = refl
+single_writer_store (stall ∷ rest) n =
+    ap (λ ns. n ∷ ns) (single_writer_store rest n)
+single_writer_store (release ∷ rest) n =
+    ap (λ ns. n ∷ ns) (single_writer_store rest (suc n))
+single_writer_store (cancel ∷ rest) n = refl
+
+-- By uniqueness of claims the number of busy workers is bounded by both
+-- the available blocks and the requested pool size (with the one-worker fallback).
+pub enough_workers : (busy requested blocks : ℕ) →
+    busy ≤ max requested 1 → busy ≤ blocks → busy ≤ min (max requested 1) blocks
+enough_workers busy requested blocks capacity unique = omega
+
+pub nonempty_has_worker : (requested blocks : ℕ) →
+    0 < blocks → 0 < min (max requested 1) blocks
+nonempty_has_worker requested blocks work = omega
+
+-- A delayed worker can sample any later published prefix without losing
+-- its turn. The writer cannot reset this ticket until it has seen READY.
+pub waiting_keeps_permission : (b w earlier later : ℕ) →
+    b - w < earlier → earlier ≤ later → b - w < later
+waiting_keeps_permission b w earlier later may_enter advances = omega
+
+-- Observe a *single* position while the writer takes n ordered steps.
+-- Its local counter changes only on the steps that retire this position.
+pub data Releases (w slot : ℕ) : ℕ → ℕ → Type 0 where
+    fresh : Releases w slot 0 0
+    hit : {n m : ℕ} → Releases w slot n m → n % w ≡ slot →
+        Releases w slot (suc n) (suc n)
+    miss : {n m : ℕ} → Releases w slot n m → n % w ≢ slot →
+        Releases w slot (suc n) m
+
+pub local_bounded : {w slot n m : ℕ} → Releases w slot n m → m ≤ n
+local_bounded fresh = omega
+local_bounded (hit prior same) = omega
+local_bounded (miss prior other) = omega (local_bounded prior)
+
+pub last_index : (n a : ℕ) → n ≤ a → a < suc n → n ≡ a
+last_index n a ge lt = omega
+
+pub local_covers : {w slot n m : ℕ} → Releases w slot n m →
+    (a : ℕ) → a < n → a % w ≡ slot → a < m
+local_covers fresh a lt same = omega
+local_covers (hit prior here) a lt same = lt
+local_covers {w = w} (miss {n = n} prior other) a lt same =
+    local_covers prior a
+        (lt_of_not-le λ ge. other (ap (λ (x : ℕ). x % w) (last_index n a ge lt) ∙ same)) same
+
+pub restore_width : (b w : ℕ) → w ≤ b → b - w + w ≡ b
+restore_width b w reused = omega
+
+pub predecessor_position : (b w : ℕ) → w ≤ b → (b - w) % w ≡ b % w
+predecessor_position b w reused =
+    sym (add-mod_right (b - w) w) ∙ ap (λ (x : ℕ). x % w) (restore_width b w reused)
+
+-- The first lap is unconditional in both implementations. On every
+-- later lap each guard implies the other, for every possible prefix.
+pub global_grants_local : (b w n m : ℕ) → Releases w (b % w) n m →
+    w ≤ b → b - w < n → b - w < m
+global_grants_local b w n m trace reused permission =
+    local_covers trace (b - w) permission (predecessor_position b w reused)
+
+pub local_grants_global : (b w n m : ℕ) → Releases w (b % w) n m →
+    b - w < m → b - w < n
+local_grants_global b w n m trace permission = omega (local_bounded trace)

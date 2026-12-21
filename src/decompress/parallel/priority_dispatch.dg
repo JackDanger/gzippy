@@ -1,0 +1,63 @@
+// Bounded model of priority dispatch in thread_pool.rs. Three jobs are
+// queued, with jobs 0 and 1 in the same priority bucket, ahead of job 2.
+// The queue lock serializes dispatch. Jobs complete outside the lock,
+// so dispatch order does not constrain completion order.
+
+#[path = "buckets.dg"]
+mod buckets;
+pub use self::buckets::first_pending_task;
+
+// Materialize the bounded pending set in the same priority queue used by
+// the decoder. The production pop, including its FIFO tie-break, decides.
+fn dispatch(a: bool, b: bool, c: bool) -> usize {
+    let mut tasks = std::collections::BTreeMap::new();
+    let mut high = std::collections::VecDeque::new();
+    let mut low = std::collections::VecDeque::new();
+    if a { high.push_back(0); }
+    if b { high.push_back(1); }
+    if c { low.push_back(2); }
+    tasks.insert(-1, high);
+    tasks.insert(5, low);
+    first_pending_task(&mut tasks).unwrap()
+}
+
+param JOBS: usize = 3;
+variant reverse_priority;
+variant repeat_dispatch;
+
+shared pending: Mutex<[bool; JOBS]> = [true, true, true];
+shared completed: [usize; JOBS] = |_| 0;
+aux priority_ok: bool = true;
+
+proc Worker[w in 0..JOBS] {
+    let mut job: usize = 0;
+    lock queue = pending {
+        if reverse_priority {
+            job = JOBS - 1;
+            while !queue[job] {
+                job -= 1;
+            }
+        } else {
+            job = dispatch(queue[0], queue[1], queue[2]);
+        }
+        aux {
+            if (job > 0 && queue[0]) || (job > 1 && queue[1]) {
+                priority_ok = false;
+            }
+        }
+        if !repeat_dispatch {
+            queue[job] = false;
+        }
+    }
+    fetch completed[job] += 1;
+}
+
+invariant priority_order: priority_ok;
+invariant completes_at_most_once:
+    completed[0] <= 1 && completed[1] <= 1 && completed[2] <= 1;
+property all_futures_ready:
+    always eventually (completed[0] == 1 && completed[1] == 1 && completed[2] == 1);
+
+expect [] => pass;
+expect [reverse_priority] => violates priority_order;
+expect [repeat_dispatch] => violates completes_at_most_once;

@@ -1,0 +1,64 @@
+// One lap of the handoff inside reorder_window.dg. A notification is a
+// retained park token, so it can arrive before the writer actually parks.
+// Exclude the cancellation timeout to expose a lost wake as a deadlock.
+#[path = "publication.dg"]
+mod publication;
+pub use self::publication::{needs_wake, READY, WAITING, WRITING};
+
+variant blind_park;
+variant skip_unpark;
+variant stale_token;
+variant trust_token;
+
+shared phase: u8 = WRITING;
+shared payload: bool = false;
+shared token: bool = false;
+
+aux early_read: bool = false;
+
+proc Compressor {
+    store payload = true;
+    let previous = swap phase = READY;
+    if needs_wake(previous) && !skip_unpark {
+        store token = true;
+    }
+}
+
+proc Writer {
+    if stale_token {
+        store token = true;
+    }
+    let seen = load phase;
+    if seen != READY {
+        let mut park: bool = false;
+        if blind_park {
+            store phase = WAITING;
+            park = true;
+        } else {
+            let registered = cas phase: WRITING => WAITING;
+            park = registered.is_ok();
+        }
+        if park {
+            let woke = load token until |v| v;
+        }
+        if !trust_token {
+            let published = load phase until |p| p == READY;
+        }
+    }
+    let actual = load phase;
+    let initialized = load payload;
+    aux {
+        if actual != READY || !initialized {
+            early_read = true;
+        }
+    }
+}
+
+invariant read_after_publication: !early_read;
+property writer_resumes: always eventually Writer[0].done();
+
+expect [] => pass;
+expect [stale_token] => pass;
+expect [blind_park] => deadlock;
+expect [skip_unpark] => deadlock;
+expect [stale_token, trust_token] => violates read_after_publication;

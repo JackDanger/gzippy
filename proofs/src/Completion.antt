@@ -1,0 +1,43 @@
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff
+from std.Bool use Bool, cond, false, true, true≢false
+from std.Logic use ◌≢◌
+from std.Path use refl, ◌≡◌
+
+-- register and complete each run with the same mutex held. Waiters
+-- take the generation snapshot before polling their channel.
+abbrev pub signal : ℕ → Bool
+signal zero = false
+signal (suc n) = true
+
+abbrev pub register : ℕ → ℕ → ℕ → ℕ
+register snapshot current sleepers =
+    cond (eqb snapshot current) (suc sleepers) sleepers
+
+-- Publication wins the race: the recheck cannot register a stale waiter.
+pub published_first : (snapshot current sleepers : ℕ) → snapshot ≢ current →
+    register snapshot current sleepers ≡ sleepers
+published_first snapshot current sleepers different =
+    rw ((eqb-eq-false_iff snapshot current).1 different) refl
+
+-- Registration wins: any prior waiter count, including zero, leads to
+-- notification. The condvar unlock-and-park is atomic with registration
+-- from the publisher's perspective.
+pub registered_first : (gen sleepers : ℕ) →
+    signal (register gen gen sleepers) ≡ true
+registered_first gen sleepers = rw ((eqb-eq-true_iff gen gen).1 refl) refl
+
+pub omitted_only_if_empty : (sleepers : ℕ) → signal sleepers ≡ false → sleepers ≡ zero
+omitted_only_if_empty zero h = refl
+omitted_only_if_empty (suc n) h = absurd (true≢false h)
+
+pub successor_changes_snapshot : (gen : ℕ) → gen ≢ suc gen
+successor_changes_snapshot gen = omega
+
+pub wrap_changes_snapshot : (limit : ℕ) → 0 < limit → limit ≢ zero
+wrap_changes_snapshot limit positive = omega
+
+-- A timeout/spurious return removes exactly this waiter under the lock.
+-- It cannot suppress the wakeup owed to any other registered consumer.
+pub another_waiter_remains : (others : ℕ) → signal (suc others) ≡ true
+another_waiter_remains others = refl
