@@ -16,7 +16,22 @@ Danger modules by filename.
   real crate and on the replacement and compares the two.
 - **`danger/scripts`** holds the builds, the byte gate and the benchmark.
 
-## Building
+## Local build and checks
+
+Run these commands at the repository root with Danger and Rust installed.
+
+```sh
+danger build --release --locked --bin gzippy
+python3 danger/scripts/roundtrip.py target/release/gzippy
+danger test src/infra/reorder_window.dg
+```
+
+The host build uses Cargo and rustc. The round-trip check compares both
+directions with Python gzip. The scheduler check explores two workers and
+one slot under sequential consistency. Native memory ordering and I/O are
+outside the model.
+
+## Building with Rattle on Linux
 
 Fetch the dependencies once with `cargo fetch`. The scripts read `cfg-if`, `crc32fast` and the real
 crates from Cargo's registry, at the versions `Cargo.lock` pins.
@@ -32,11 +47,14 @@ danger/scripts/build-llvm.sh target/danger/port target/danger/gzippy-llvm
 cargo build --release --manifest-path target/danger/port/Cargo.toml --features parallel_sm,pure_inflate_decode
 ```
 
-- **`port.py`** writes the source Danger compiles. `build.rs`'s cfgs (`parallel_sm`,
+- **`port.py`** writes the source Danger compiles. `build.dg`'s cfgs (`parallel_sm`,
   `pure_inflate_decode`, `asm_kernel`) become features, because Rattle takes `--feature` but not
   `--cfg`. With `--archless`, every `target_arch` test is false. That drops the
   `core::arch`, `#[target_feature]` and `asm!` code, about 1.5% of gzippy, for its portable
-  fallbacks.
+  fallbacks. The generated tree gives Rattle a `main.rs` entry point and
+  Rust filenames for the replacement crate roots. Sibling modules keep their
+  `.dg` names so each resolves to exactly one file. Use a fork with
+  `std::fs::map_file` and `std::os::linux::advise_file` support.
 - **The four builds:**
   - `build-rattle.sh` builds with Rattle's own back end. Leave out `RELEASE=1` for a fast,
     checked build.
