@@ -117,9 +117,9 @@ predecessor_position b w reused =
 -- later lap each guard implies the other, for every possible prefix.
 pub global_grants_local : (b w n m : ℕ) → Releases w (b % w) n m →
     w ≤ b → b - w < n → b - w < m
-global_grants_local b w n m trace reused yes =
-    local_covers trace (b - w) yes (predecessor_position b w reused)
+global_grants_local b w n m trace reused permission =
+    local_covers trace (b - w) permission (predecessor_position b w reused)
 
 pub local_grants_global : (b w n m : ℕ) → Releases w (b % w) n m →
     b - w < m → b - w < n
-local_grants_global b w n m trace yes = omega (local_bounded trace)
+local_grants_global b w n m trace permission = omega (local_bounded trace)
