@@ -1,13 +1,21 @@
 """Verify the samples, then report medians and within-round differences."""
 from collections import defaultdict
 from csv import DictReader
+from math import isfinite
 from pathlib import Path
+from re import fullmatch
 from statistics import median
 
 
-def summarize(name, rounds, baseline, candidate):
+CASES = {"two-blocks", "many-blocks", "compress-1", "compress-6", "decompress"}
+PAIR_BUILDS = {"rustc", "rattle", "previous-llvm", "danger-llvm"}
+MATCHED_BUILDS = {"rustc", "rustc-v3", "rattle", "danger-llvm"}
+
+
+def summarize(name, rounds, baseline, candidate, expected=None):
     builds = defaultdict(lambda: defaultdict(dict))
     hashes = defaultdict(set)
+    order = defaultdict(set)
     with Path(__file__).with_name(name + ".csv").open(newline="") as stream:
         for row in DictReader(stream):
             case, label = row["workload"], row["build"]
@@ -15,12 +23,29 @@ def summarize(name, rounds, baseline, candidate):
             i = int(row["round"])
             if i in samples or row.get("status", "0") != "0":
                 raise ValueError(f"duplicate or unsuccessful run in {case} {label} round {i}")
-            samples[i] = float(row["wall_ms"])
-            if name in ("native", "portable", "chunks"):
-                hashes[case].add(row["validated_sha256"])
-    print(name)
+            ms = float(row["wall_ms"])
+            if not isfinite(ms) or ms <= 0:
+                raise ValueError(f"invalid time in {case} {label} round {i}")
+            samples[i] = ms
+            if expected:
+                position = int(row["position"])
+                cpu = float(row["cpu_ms"])
+                if (int(row["workers"]) != 8 or not isfinite(cpu) or cpu <= 0
+                        or not 1 <= position <= len(expected) or position in order[case, i]):
+                    raise ValueError(f"invalid sample in {name} {case} {label} round {i}")
+                order[case, i].add(position)
+            if name not in ("scheduler", "intel"):
+                digest = row["validated_sha256"]
+                if not fullmatch(r"[0-9a-f]{64}", digest):
+                    raise ValueError(f"missing or invalid output digest in {name} {case}")
+                hashes[case].add(digest)
+    if not builds or (expected and set(builds) != CASES):
+        raise ValueError(f"missing workloads in {name}")
+    print(f"{name} ({candidate} vs {baseline})")
     for case, results in builds.items():
-        if case in hashes and (len(hashes[case]) != 1 or "" in hashes[case]):
+        if expected and set(results) != expected:
+            raise ValueError(f"unexpected builds for {case} in {name}")
+        if case in hashes and len(hashes[case]) != 1:
             raise ValueError(f"unverified output or different bytes for {case}")
         if any(set(rows) != set(range(1, rounds + 1)) for rows in results.values()):
             raise ValueError(f"missing or extra rounds for {case}")
@@ -33,9 +58,39 @@ def summarize(name, rounds, baseline, candidate):
               f"{sum(r < 0 for r in ratios)}/{rounds} faster")
 
 
+def counters():
+    samples = defaultdict(dict)
+    with Path(__file__).with_name("pair-perf.csv").open(newline="") as stream:
+        for row in DictReader(stream):
+            key = row["workload"], row["build"]
+            i = int(row["round"])
+            if i in samples[key]:
+                raise ValueError(f"duplicate counter sample for {key} round {i}")
+            values = int(row["instructions:u"]), int(row["cycles:u"])
+            if min(values) <= 0:
+                raise ValueError(f"invalid performance counters for {key} round {i}")
+            samples[key][i] = values
+    workloads = ("compress-1", "compress-6", "decompress")
+    if set(samples) != {(w, b) for w in workloads for b in PAIR_BUILDS}:
+        raise ValueError("incomplete set of performance counters")
+    print("AMD user instructions and cycles (billions)")
+    for key, series in sorted(samples.items()):
+        if set(series) != set(range(1, 6)):
+            raise ValueError(f"missing or extra counter rounds for {key}")
+        instructions, cycles = map(median, zip(*series.values()))
+        print(f"  {key[0]} {key[1]}   {instructions / 1e9:.3f}   {cycles / 1e9:.3f}")
+
+
 if __name__ == "__main__":
     summarize("native", 12, "before", "danger")
     summarize("portable", 12, "rustc", "danger-llvm")
     summarize("scheduler", 16, "before", "danger")
     summarize("chunks", 10, "default", "larger")
     summarize("intel", 11, "rustc", "danger-llvm")
+    summarize("pairs", 20, "previous-llvm", "danger-llvm", PAIR_BUILDS)
+    summarize("pairs", 20, "rustc", "danger-llvm", PAIR_BUILDS)
+    summarize("pairs-intel", 16, "previous-llvm", "danger-llvm", PAIR_BUILDS)
+    summarize("pairs-matched", 20, "rustc-v3", "danger-llvm", MATCHED_BUILDS)
+    summarize("simd-enabled", 20, "rustc", "danger-llvm", MATCHED_BUILDS)
+    summarize("arch-release", 20, "rustc", "danger-llvm", MATCHED_BUILDS | {"previous-rattle"})
+    counters()

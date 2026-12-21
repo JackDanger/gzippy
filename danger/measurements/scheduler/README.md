@@ -59,6 +59,73 @@ inputs, so the shipped build retains the original cap.
 
 ## How the compilers compare
 
+### With x86-64 paths enabled
+
+We built gzippy's [updated source](https://github.com/JackDanger/gzippy/commit/eb3c6174f53f)
+with the [Linux port scripts](../../README.md#building-with-rattle-on-linux).
+Each cell is the median of 20 fresh processes on the same eight AMD cores.
+The programs produced identical bytes for each workload.
+
+| [AMD EPYC 7282](arch-release.csv), ms | rustc | rustc x86-64-v3 | Rattle O3 | Danger LLVM |
+|---|---:|---:|---:|---:|
+| Two blocks | 13.34 | 13.91 | 12.92 | 12.30 |
+| Many small blocks | 103.00 | 100.65 | 94.44 | 101.73 |
+| Full input, level 1 | 415.13 | 424.12 | 407.31 | 392.24 |
+| Full input, level 6 | 869.73 | 871.19 | 1,167.51 | 892.40 |
+| Decode | 269.18 | 223.39 | 214.08 | 393.14 |
+
+At level 1, LLVM beat default rustc and Rattle in 17/20 rounds each.
+At level 6 it trailed default rustc in 18/20. Decode was slower in every
+round. The debug trace shows that both rustc builds and LLVM detected AMD
+and requested 2.5 MiB chunks. Native Rattle used the 4 MiB fallback.
+In a separate profile, a loop initializing 32,768 marker entries inside
+`marker_decode_step` accounted for about a quarter of LLVM's sampled cycles.
+
+The [first run](simd-enabled.csv) used the previous Rattle build script.
+The [updated script](https://github.com/JackDanger/gzippy/commit/09d4f083)
+also disables debug assertions in Rattle's standard library for release.
+The second batch kept the first Rattle binary as `previous-rattle`.
+The earlier portable comparisons below used the original setting.
+
+### What the compiler alone saved
+
+With gzippy's source held fixed, Danger LLVM's level-1 time fell from
+448.99 to 399.09 ms on AMD. That's **11.1% less time** comparing medians,
+or 10.4% less using the median of paired changes. The new compiler won
+19 of 20 rounds. This is a separate experiment from the scheduler change
+above. The percentages cannot be added together.
+
+[Danger's array optimization](https://github.com/JackDanger/danger/commit/5759e5b7)
+uses the known length of a freshly created two-element array iterator
+to request loop unrolling. The [proof](https://github.com/JackDanger/danger/blob/5759e5b7/proofs/src/ArrayPairs.antt)
+covers the two guarded visits, including early exits. LLVM still checks
+that it can unroll the loop. No gzippy-specific rule was added.
+
+| [AMD, portable tree](pairs.csv), median ms | rustc | Rattle | Previous LLVM | Updated LLVM | Updated vs previous, paired |
+|---|---:|---:|---:|---:|---:|
+| Two blocks | 13.75 | 12.65 | 12.91 | 12.34 | −4.8% |
+| Many small blocks | 106.68 | 102.36 | 119.72 | 108.61 | −8.7% |
+| Full input, level 1 | 417.62 | 417.17 | 448.99 | 399.09 | −10.4% |
+| Full input, level 6 | 869.66 | 1,155.24 | 904.76 | 893.87 | −0.7% |
+| Decode | 187.40 | 215.03 | 190.11 | 190.98 | +3.5% |
+
+[Hardware counters](pair-perf.csv) from five separate runs per build
+show where the gain came from. Median user instructions at level 1 fell
+from 12.775 billion to 11.277 billion. Cycles fell from 6.793 billion to
+5.968 billion. The level-6 and decode instruction counts barely changed.
+On [eight Intel efficiency cores](pairs-intel.csv), the same level-1
+comparison went from 389.18 to 351.64 ms, winning 16 of 16 rounds.
+Other jobs were running, particularly during level 6. Those times cannot
+be compared to the quiet Intel measurements below.
+
+The result against rustc was less consistent. Updated LLVM beat rustc
+in 15 of 20 level-1 runs above. In a [second AMD batch](pairs-matched.csv)
+the median was 420.46 ms against 411.39 for default rustc, 429.49 for
+rustc targeting x86-64-v3 and 426.05 for Rattle. At level 6 the four
+times were 898.02, 890.23, 900.24 and 1,157.91 ms respectively.
+
+### Earlier portable binaries
+
 [Portable results](portable.csv) use the same `--archless` tree with
 architecture-specific paths disabled. This is a separate comparison.
 Rattle means the [Danger fork at fbafec771](https://github.com/JackDanger/danger-rattle/commit/fbafec771)
@@ -107,6 +174,25 @@ above, and a 211,968,000-byte Silesia tar file. The raw SHA-256 is
 `028bd002c89c9a909ccdbc2af0a223de285348edb014ccc8e27d297f52cb410f`.
 The `gzip -n -6` reference SHA-256 is
 `9e439362410f115fef11cfbd09bd5a046dfe3c9158462c262618897c87f3eeb3`.
+
+For the compiler tests, use the [Linux build commands](../../README.md#building-with-rattle-on-linux).
+The x86-64 builds retain architecture-specific Rust but leave `asm_kernel` off.
+For the portable tests, add `--archless` to `port.py` for every compiler.
+The generated Cargo tree uses the original crates. Rattle and LLVM use
+the port's replacements, with the `danger` feature enabled and `--unproved`.
+The compiler comparison therefore includes dependency and runtime differences.
+The LLVM-only comparison holds those fixed.
+
+The newer runs used the in-tree Rattle sources at
+[377d0039](https://github.com/JackDanger/danger/tree/377d0039/rattle)
+with the ARM changes at `9b268cfe` and `b59e0ad5`. The LLVM emitter uses
+Clang and LLD 19 at `-O3` for x86-64-v3. Compare the emitter before and
+after `5759e5b7`. The x86-64 builds also include `f5c20143`. The second
+rustc control sets `RUSTFLAGS=-Ctarget-cpu=x86-64-v3`. Run the harness
+below with `--rounds 20` and pass the four binaries as `rustc=...`,
+`rustc-v3=...`, `rattle=...`, `danger-llvm=...`. For the before/after
+test, replace `rustc-v3` with `previous-llvm`. Hardware counters were
+collected separately with `perf stat -x, -e instructions:u,cycles:u,branches:u,branch-misses:u,cache-misses:u,context-switches`.
 
 From this branch, with `BASE` pointing to a checkout of the pre-port revision,
 `MAIN` pointing to the main revision and `INPUT` pointing to that tar file,

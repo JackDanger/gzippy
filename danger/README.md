@@ -45,34 +45,42 @@ these source changes from the comparison of three compiler backends.
 Fetch the dependencies once with `cargo fetch`. The scripts read `cfg-if`, `crc32fast` and the real
 crates from Cargo's registry, at the versions `Cargo.lock` pins.
 
-- `RATTLE` names a Rattle compiler.
+- `RATTLE` names a compiler built from the Rattle sources in Danger.
 - `RATTLE_SOURCES` names `rattle/rattle` in the Danger checkout. The LLVM build
   uses that tree's standard library, Cargo, clang 19 and LLD. It can start
   from a clean source tree without Bazel artifacts.
 
 ```sh
-python3 danger/scripts/port.py --archless target/danger/port
+python3 danger/scripts/port.py target/danger/port
 RELEASE=1 danger/scripts/build-rattle.sh target/danger/port target/danger/gzippy-o3
 danger/scripts/build-llvm.sh target/danger/port target/danger/gzippy-llvm
-cargo build --release --manifest-path target/danger/port/Cargo.toml --features parallel_sm,pure_inflate_decode
+cargo build --release --locked --bin gzippy --manifest-path target/danger/port/Cargo.toml \
+  --features parallel_sm,pure_inflate_decode
+python3 danger/scripts/roundtrip.py target/danger/gzippy-o3
+python3 danger/scripts/roundtrip.py target/danger/gzippy-llvm
 ```
 
-- **`port.py`** writes the source Danger compiles. `build.dg`'s cfgs (`parallel_sm`,
-  `pure_inflate_decode`, `asm_kernel`) become features, because Rattle takes `--feature` but not
-  `--cfg`. With `--archless`, every `target_arch` test is false. That drops the
-  `core::arch`, `#[target_feature]` and `asm!` code, about 1.5% of gzippy, for its portable
-  fallbacks. The generated tree gives Rattle a `main.rs` entry point and
+- **`port.py`** writes a new tree. It exposes the build script's choices as
+  features so all three compilers can select the same code. The commands
+  above keep x86-64 intrinsics, enable `parallel_sm` and `pure_inflate_decode`,
+  and leave `asm_kernel` off. The native Rattle backend reports no optional
+  CPUID features, so runtime dispatch can still choose portable paths.
+  To benchmark the portable implementation, use `--archless` with an empty
+  destination and rebuild each binary. This also disables CPU vendor detection,
+  which can change how the decoder splits work.
+  The generated tree gives Rattle a `main.rs` entry point and
   Rust filenames for the replacement crate roots. Sibling modules keep their
   `.dg` names so each resolves to exactly one file. Use a fork with
   `std::fs::map_file` and `std::os::linux::advise_file` support.
-- **The four builds:**
+- **Build settings**
   - `build-rattle.sh` builds with Rattle's own back end. Leave out `RELEASE=1` for a fast,
     checked build.
   - `build-llvm.sh` builds through `mir-llvm` and clang `-O3` for `x86-64-v3`.
     Its library cache tracks both the compiler and the library sources.
     Set `WORK` to reuse that cache across output names.
-  - The `cargo build` line builds the same arch-less source with rustc. That is the speed a Danger
-    release build must match.
+  - The `cargo build` line builds the generated tree with rustc and the
+    original dependencies. Use `RUSTFLAGS=-Ctarget-cpu=x86-64-v3` and a
+    separate target directory for the matching CPU comparison.
   - Plain `cargo build --release` at the root is gzippy itself, with its SIMD and `asm!` kernels.
 
 ## Checking
