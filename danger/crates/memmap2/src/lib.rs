@@ -1,14 +1,9 @@
-use std::fs::File;
+use std::fs::{self, File, Hint, Mapping};
 use std::io;
 use std::ops::Deref;
-use std::os::fd::AsRawFd;
-use std::os::linux;
 
 const NO_SUCH_DEVICE: i32 = 19;
-const PERMISSION_DENIED: i32 = 13;
-const ACCESS_MODE: isize = 3;
-const WRITE_ONLY: isize = 1;
-const READ_CHUNK: usize = 1 << 30;
+const INVALID_ARGUMENT: i32 = 22;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Advice {
@@ -19,7 +14,8 @@ pub enum Advice {
 }
 
 pub struct Mmap {
-    bytes: Vec<u8>,
+    mapping: Mapping,
+    len: usize,
 }
 
 impl Mmap {
@@ -28,29 +24,34 @@ impl Mmap {
     }
 
     pub fn advise(&self, advice: Advice) -> io::Result<()> {
-        let _ = advice;
+        let hint = match advice {
+            Advice::Sequential => Hint::Sequential,
+            Advice::WillNeed => Hint::WillNeed,
+            Advice::Normal | Advice::Random => return Ok(()),
+        };
+        self.mapping.advise(0, self.len, hint);
         Ok(())
     }
 
     pub fn len(&self) -> usize {
-        self.bytes.len()
+        self.len
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bytes.is_empty()
+        self.len == 0
     }
 }
 
 impl Deref for Mmap {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
-        &self.bytes
+        &self.mapping.as_bytes()[..self.len]
     }
 }
 
 impl AsRef<[u8]> for Mmap {
     fn as_ref(&self) -> &[u8] {
-        &self.bytes
+        &self.mapping.as_bytes()[..self.len]
     }
 }
 
@@ -71,35 +72,14 @@ impl MmapOptions {
 
     pub unsafe fn map(&self, file: &File) -> io::Result<Mmap> {
         let metadata = file.metadata()?;
-        let descriptor = file.as_raw_fd() as u32;
         if !metadata.is_file() {
             return Err(io::Error::from_raw_os_error(NO_SUCH_DEVICE));
         }
-        let mode = checked(linux::fcntl_getfl(descriptor, 3))?;
-        if mode as isize & ACCESS_MODE == WRITE_ONLY {
-            return Err(io::Error::from_raw_os_error(PERMISSION_DENIED));
+        if self.len.is_some_and(|len| len as u64 > metadata.len()) {
+            return Err(io::Error::from_raw_os_error(INVALID_ARGUMENT));
         }
-        let file_len = metadata.len() as usize;
-        let len = self.len.unwrap_or(file_len);
-        let mut bytes = vec![0u8; len];
-        let readable = len.min(file_len);
-        let mut filled = 0;
-        while filled < readable {
-            let end = readable.min(filled + READ_CHUNK);
-            let got = checked(linux::pread64(descriptor, &mut bytes[filled..end], filled))?;
-            if got == 0 {
-                break;
-            }
-            filled += got;
-        }
-        Ok(Mmap { bytes })
-    }
-}
-
-fn checked(answer: isize) -> io::Result<usize> {
-    if (-4095..0).contains(&answer) {
-        Err(io::Error::from_raw_os_error(-answer as i32))
-    } else {
-        Ok(answer as usize)
+        let mapping = fs::map_file(file.try_clone()?)?;
+        let len = self.len.unwrap_or(mapping.len());
+        Ok(Mmap { mapping, len })
     }
 }

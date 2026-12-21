@@ -76,9 +76,10 @@ danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
 Each gap is something Danger's library or its compiler's theorem lacks. The `danger` feature
 and the replacements work around it.
 
-- **A file's mapping:** `memmap2` reads the file into memory instead of mapping it.
-  `libc::madvise` does nothing, since `MADV_DONTNEED` on that copy would zero it. MIR makes only
-  anonymous pages, so a read of a mapped file would be undefined there.
+- **A mapping past the file's end:** `memmap2` maps through `std::fs::map_file`, which maps exactly
+  the file's length. So `MmapOptions::len` past the end is refused, where the real crate reads
+  zeros to the end of the last page. gzippy's tail-pad fast path then falls back to the plain map.
+  The memmap2 differential test's lengths past the end differ for this reason.
 - **Ending by a signal:** no signal handler is installed, so an interrupted run leaves its partial
   output file behind. `std::signal::Signals` and a waiting thread could remove it, but `raise`
   still exits with status 128 plus the signal number: the backend's theorem has no run that ends

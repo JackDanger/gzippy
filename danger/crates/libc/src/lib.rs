@@ -88,7 +88,7 @@ pub unsafe fn sysconf(name: c_int) -> c_long {
 }
 
 pub unsafe fn madvise(addr: *mut c_void, len: size_t, advice: c_int) -> c_int {
-    let _ = (addr, len, advice);
+    linux::advise_file(addr as *const u8, len, advice as usize);
     0
 }
 
