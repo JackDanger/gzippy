@@ -144,7 +144,7 @@ IFS=',' read -r -a THREAD_ARR <<< "$THREADS"
 # TWO accepted proofs (both name the REQUESTED count exactly, so an unproven
 # parallel route stays a FAIL): the historical "($t threads)" phrasing AND the
 # shipped 1.0.0 format "threads=$t" (from `compress path=... threads=N`,
-# `src/compress/pipelined.rs:728-729`). The receipt 2026-11-12: the first
+# `src/compress/pipelined.dg:728-729`). The receipt 2026-11-12: the first
 # fulcrum-parity census on the termag box (parity-a69c0eabab60-11121146) came
 # back ROUTE-UNCONFIRMED on every T>1 cell — the needle predates the 1.0 `-v`
 # rephrase; nothing on the box (or in any CI leg) ever checked the other

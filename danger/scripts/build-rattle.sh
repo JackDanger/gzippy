@@ -32,7 +32,7 @@ options=(--edition cfg_if/2018 --edition crc32fast/2021 --feature crc32fast/std 
 deps=core,std,cfg_if,crc32fast
 for crate in "$danger"/crates/* "$danger"/stubs/*; do
   name=$(basename "$crate")
-  inputs+=("$name=$crate/src/lib.rs,core,std")
+  inputs+=("$name=$crate/src/lib.dg,core,std")
   options+=(--edition "$name/2021")
   deps+=,$name
 done
@@ -49,4 +49,4 @@ if [ -n "${RELEASE:-}" ]; then
   done
 fi
 "$RATTLE" build --unproved "$@" "${options[@]}" --library-crates $lib --crate-name gzippy --output "$output" \
-  "${inputs[@]}" "gzippy=$tree/src/main.rs,$deps"
+  "${inputs[@]}" "gzippy=$tree/src/main.dg,$deps"

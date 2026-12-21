@@ -8,7 +8,7 @@ repository = "https://github.com/jackdanger/gzippy"
 keywords = ["gzip", "deflate", "decompression", "inflate"]
 categories = ["compression"]
 readme = "README.md"
-build = "build.rs"
+build = "build.dg"
 
 # Per plans/unified-decoder.md §3.11: this sub-crate is intended to be
 # `no_std` + `alloc` compatible at the core, with optional std-only
@@ -48,3 +48,10 @@ tokio = { version = "1", features = ["io-util"], optional = true }
 # Route C v3 dynasm-emit; only used when `route-c-dynasm` is enabled.
 dynasm = { version = "5", optional = true }
 dynasmrt = { version = "5", optional = true }
+
+[lib]
+path = "src/lib.dg"
+
+[[example]]
+name = "corpus_fingerprint_walker"
+path = "examples/corpus_fingerprint_walker.dg"

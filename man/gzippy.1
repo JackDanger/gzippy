@@ -449,16 +449,6 @@ Stream through a pipe without ever touching the disk:
 .EX
 pg_dump mydb | gzippy -6 | aws s3 cp - s3://bucket/dump.gz
 .EE
-.PP
-Render a compression fingerprint of a file (see
-.B ANALYSIS
-below):
-.PP
-.EX
-gzippy --analyze file.gz
-gzippy --analyze --full bigfile.log
-cat mystery.bin | gzippy --analyze -
-.EE
 .
 .SH DIAGNOSTICS
 Verbose output for a compression looks like this:
@@ -517,77 +507,6 @@ format (use
 or the Windows
 .B gzexe
 self-extractor shell wrapper.
-.
-.SH ANALYSIS
-.SS --analyze [\fIFILE\fR] [--full]
-Render an ANSI-coloured compression fingerprint of
-.I FILE
-(or stdin) that also teaches you how to read it. If the input is gzipped,
-gzippy decompresses it first so the visualization depicts the raw data
-deflate actually saw.
-.PP
-The output has six layers, top to bottom:
-.TP
-.B stat card
-Shannon entropy (bits/byte, 0\(en8) and LZ77 coverage (percent of bytes
-inside a back-reference of length \(>=3), each shown as a labelled
-progress bar with a qualitative tag (\fBLOW\fR, \fBHIGH\fR,
-\fBEXTREME\fR, \fBMAX\fR, ...) and a plain-English hint. A third row
-lists the number of matches, their average length, and their average
-back-distance. A fourth row projects an expected gzip ratio from the
-coverage \(em or, if the input was gzip, reports the observed ratio.
-.TP
-.B canvas
-An 80\(mu20 grid (or the full terminal with
-.BR --full )
-with a left-side byte-offset ruler. Each cell's foreground colour is a
-monotonic blue\(->cyan\(->green\(->yellow\(->red rainbow of the mean byte
-value in that region \(em so similar colours mean similar byte values.
-Each cell's glyph density
-.RB ( "\ ·░▒▓█" )
-is the fraction of bytes in that region inside an LZ77 match of length
-\(>=3. Greedy matching, 32 KiB window, byte-verified \(em the same
-decisions deflate's fast path makes.
-.TP
-.B colour legend
-A horizontal byte-value gradient from 0x00 to 0xFF, tick-labelled and
-annotated (\fIzeros\fR, \fIASCII\fR, \fItext\fR, \fIhi-bit\fR) so you can
-read the canvas without guessing.
-.TP
-.B match-length histogram
-Seven buckets from
-.IR "3\(en4 B" " ("
-literal repeats\^) through
-.IR "129\(en258 B" " ("
-deflate's hard cap\^), each with a percentage bar and a one-line hint at
-what kind of content lives in that bucket.
-.TP
-.B back-reference-distance histogram
-Five buckets from
-.IR "1\(en8 B" " (tight loops)"
-to
-.IR "4\(en32 KB" " (long-range reuse)",
-each with the same percentage bar and hint. Together the two histograms
-tell you whether the file reuses short phrases locally or long phrases
-globally \(em i.e.\&, whether LZ77 or Huffman coding will do the heavy
-lifting.
-.TP
-.B fingerprint reading
-Three short interpretation lines \(em
-.BR shape ,
-.BR reach ,
-.B peak
-\(em that turn the numbers into a sentence a human can quote.
-.PP
-Requires a 256-colour terminal. The output is safe to pipe into
-.BR less (1)
-with
-.BR -R .
-Redirecting to a file writes terminal escape sequences.
-.PP
-.B --analyze
-does not touch any file on disk. It always exits 0 unless the input is
-unreadable or empty.
 .
 .SH HISTORY
 .B gzippy

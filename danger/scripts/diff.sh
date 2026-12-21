@@ -90,10 +90,10 @@ failed=0
 for crate in $crates; do
   real=$W/real/$crate-driver
   ours=$W/ours/$crate-driver
-  rustc -C opt-level=2 --edition 2021 --crate-name driver -L "$L" -L native="$L" --extern $crate="$L/lib$crate.rlib" -o "$real" "$repo/diff/$crate.rs" \
+  rustc -C opt-level=2 --edition 2021 --crate-name driver -L "$L" -L native="$L" --extern $crate="$L/lib$crate.rlib" -o "$real" "$repo/diff/$crate.dg" \
     > "$W/out/$crate.real.log" 2>&1 || { echo "$crate: the real driver failed to build"; cat "$W/out/$crate.real.log"; failed=1; continue; }
   "$R" build --unproved "${library[@]}" --library-crates $lib --edition $crate/2021 --edition driver/2021 --crate-name driver \
-    --output "$ours" "$crate=$repo/crates/$crate/src/lib.rs,core,std" "driver=$repo/diff/$crate.rs,core,std,$crate" \
+    --output "$ours" "$crate=$repo/crates/$crate/src/lib.dg,core,std" "driver=$repo/diff/$crate.dg,core,std,$crate" \
     > "$W/out/$crate.ours.log" 2>&1 || { echo "$crate: Rattle failed"; grep -v '^note: this build checks no proof' "$W/out/$crate.ours.log" | head -40; failed=1; continue; }
   run $crate real "$real" > "$W/out/$crate.real" 2>&1
   run $crate ours "$ours" > "$W/out/$crate.ours" 2>&1

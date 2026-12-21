@@ -1,14 +1,17 @@
 # gzippy in Danger
 
 This branch builds gzippy with Danger, the Rust dialect of the Rattle compiler, alongside the
-ordinary Cargo build. Nothing here changes what `cargo build` makes.
+ordinary Cargo build. Both compilers read the checked-in `.dg` sources. Cargo
+uses explicit module paths for the shared Rust syntax, and Rattle discovers
+Danger modules by filename.
 
 - **`src/`** keeps gzippy's own code. Where Danger can't yet express something, the code has a
   second form behind the `danger` feature. Only Danger builds enable that feature.
 - **`danger/crates`** replaces the nine crates gzippy depends on, covering only what gzippy calls:
   `memchr`, `memmap2`, `num_cpus`, `core_affinity`, `filetime`, `walkdir`, `libc`,
   `rpmalloc_sys` and `allocator_api2`.
-- **`danger/stubs/flate2`** stands in for zlib, which only `--analyze` reaches. It returns an error.
+- **`danger/stubs/flate2`** supplies the zlib API used by the compressed-window code.
+  Its compressed modes return an unsupported error.
 - **`danger/diff`** holds one driver per replaced crate. `scripts/diff.sh` runs each driver on the
   real crate and on the replacement and compares the two.
 - **`danger/scripts`** holds the builds, the byte gate and the benchmark.
@@ -52,7 +55,7 @@ THREADS=16 OURS=target/danger/gzippy-o3 danger/scripts/m1-gate.sh
 danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
 ```
 
-- **`diff.sh`** builds `danger/diff/CRATE.rs` with rustc against the real crate, and with Rattle
+- **`diff.sh`** builds `danger/diff/CRATE.dg` with rustc against the real crate, and with Rattle
   against `danger/crates/CRATE`. It runs both on the same fixtures and compares their output line
   by line. A crate passes when the outputs are identical, or differ by exactly
   `danger/diff/expected/CRATE.diff`.
@@ -70,6 +73,23 @@ danger/scripts/bench.sh 5 FILE target/release/gzippy target/danger/gzippy-llvm
   - what `-d -p1 -k` leaves on disk, with its mtime and mode.
 - **`bench.sh`** interleaves the binaries over `d1`, `d4`, `c1` and `c6`, checks every output in
   round 1, and prints the medians. `FILE.gz` must sit beside `FILE`.
+
+## Source models
+
+```sh
+~/www/danger/danger test src/infra/reorder_window.dg
+~/www/danger/danger test src/decompress/parallel/priority_dispatch.dg
+~/www/danger/danger test src/decompress/parallel/window_handoff.dg
+```
+
+The compression ring model checks slot reuse, ordered writes, cancellation and
+termination in a bounded sequentially consistent instance. It includes a
+TLA+-style specification and a P-style lifecycle monitor. The decode thread
+pool model checks priority order, FIFO within a priority, and exactly-once
+completion for a fixed queue. The pool model starts with all tasks queued
+and leaves submission, worker parking and shutdown outside its scope. The
+window handoff model checks that one marker is resolved from the window at the
+actual decode start before the writer can read the output.
 
 ## What Danger can't express yet
 

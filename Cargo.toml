@@ -15,12 +15,12 @@ readme = "README.md"
 keywords = ["gzip", "compression", "parallel", "pigz", "zlib"]
 categories = ["compression", "command-line-utilities"]
 authors = ["Jack Danger Canty"]
-build = "build.rs"
+build = "build.dg"
 include = [
     "src/**/*",
     "tests/**/*",
     "examples/**/*",
-    "build.rs",
+    "build.dg",
     "Cargo.toml",
     "Cargo.lock",
     "README.md",
@@ -55,11 +55,11 @@ doc_overindented_list_items = "allow"
 
 [lib]
 name = "gzippy"
-path = "src/lib.rs"
+path = "src/lib.dg"
 
 [[bin]]
 name = "gzippy"
-path = "src/main.rs"
+path = "src/main.dg"
 
 [features]
 # The pure-Rust parallel single-member decoder (the `parallel_sm` cfg, emitted
@@ -562,6 +562,7 @@ criterion = "0.5"
 # compile the example with the module configured out and fails the pre-commit hook.
 [[example]]
 name = "split_headroom"
+path = "examples/split_headroom.dg"
 required-features = ["split-probe"]
 
 # Confidence-audit grid harness (bench-only): links the external C
@@ -569,6 +570,7 @@ required-features = ["split-probe"]
 # default/target build — see the `ffi-anchor` feature doc.
 [[example]]
 name = "confidence_grid"
+path = "examples/confidence_grid.dg"
 required-features = ["ffi-anchor"]
 
 # Adversarial competitor grid harness (bench-only, 2026-12-09): zlib-rs,
@@ -576,39 +578,47 @@ required-features = ["ffi-anchor"]
 # the pure-Rust bzip2 lane. Requires the `advanchors` feature.
 [[example]]
 name = "adversarial_grid"
+path = "examples/adversarial_grid.dg"
 required-features = ["advanchors"]
 
 [[bench]]
 name = "inflate_isal_vs_pure_rust"
+path = "benches/inflate_isal_vs_pure_rust.dg"
 harness = false
 required-features = ["isal-compression"]
 
 [[bench]]
 name = "engine_isolation"
+path = "benches/engine_isolation.dg"
 harness = false
 required-features = ["pure-rust-inflate", "isal-compression"]
 
 [[bench]]
 name = "bootstrap_marker_overhead"
+path = "benches/bootstrap_marker_overhead.dg"
 harness = false
 required-features = ["pure-rust-inflate"]
 
 [[bench]]
 name = "iai_simd_spike"
+path = "benches/iai_simd_spike.dg"
 harness = false
 
 [[bench]]
 name = "inflate_block"
+path = "benches/inflate_block.dg"
 harness = false
 required-features = ["pure-rust-inflate"]
 
 [[bench]]
 name = "tight_huffman_baseline"
+path = "benches/tight_huffman_baseline.dg"
 harness = false
 required-features = ["pure-rust-inflate"]
 
 [[bench]]
 name = "alloc_pattern"
+path = "benches/alloc_pattern.dg"
 harness = false
 
 [profile.release]
@@ -668,3 +678,223 @@ incremental = true
 # See packaging/isal-patches/.
 [patch.crates-io]
 isal-sys = { path = "vendor/isal-rs/isal-sys" }
+
+[[test]]
+name = "anatomy_counters"
+path = "tests/anatomy_counters.dg"
+
+[[test]]
+name = "anatomy_pins"
+path = "tests/anatomy_pins.dg"
+
+[[test]]
+name = "anatomy_wall"
+path = "tests/anatomy_wall.dg"
+
+[[test]]
+name = "bitsplice_roundtrip"
+path = "tests/bitsplice_roundtrip.dg"
+
+[[test]]
+name = "block_pins"
+path = "tests/block_pins.dg"
+
+[[test]]
+name = "chunk_grid_report"
+path = "tests/chunk_grid_report.dg"
+
+[[test]]
+name = "cli_dropin"
+path = "tests/cli_dropin.dg"
+
+[[test]]
+name = "decode_validity"
+path = "tests/decode_validity.dg"
+
+[[test]]
+name = "decode_x86_preload"
+path = "tests/decode_x86_preload.dg"
+
+[[test]]
+name = "deflate_proptest"
+path = "tests/deflate_proptest.dg"
+
+[[test]]
+name = "divergence_accounting"
+path = "tests/divergence_accounting.dg"
+
+[[test]]
+name = "entry_point_identity"
+path = "tests/entry_point_identity.dg"
+
+[[test]]
+name = "exit_ledger"
+path = "tests/exit_ledger.dg"
+
+[[test]]
+name = "failure_ux"
+path = "tests/failure_ux.dg"
+
+[[test]]
+name = "fingerprint_suite"
+path = "tests/fingerprint_suite.dg"
+
+[[test]]
+name = "gzip_interop"
+path = "tests/gzip_interop.dg"
+
+[[test]]
+name = "ir_budget"
+path = "tests/ir_budget.dg"
+
+[[test]]
+name = "ir_vs_ldx"
+path = "tests/ir_vs_ldx.dg"
+
+[[test]]
+name = "l9_t4_chunk_cost_probe"
+path = "tests/l9_t4_chunk_cost_probe.dg"
+
+[[test]]
+name = "ldx_census"
+path = "tests/ldx_census.dg"
+
+[[test]]
+name = "ldx_oracle"
+path = "tests/ldx_oracle.dg"
+
+[[test]]
+name = "lib_api"
+path = "tests/lib_api.dg"
+
+[[test]]
+name = "libdeflate_structure_parity"
+path = "tests/libdeflate_structure_parity.dg"
+
+[[test]]
+name = "list_contract"
+path = "tests/list_contract.dg"
+
+[[test]]
+name = "one_encode_only"
+path = "tests/one_encode_only.dg"
+
+[[test]]
+name = "perf_shape"
+path = "tests/perf_shape.dg"
+
+[[test]]
+name = "pipe_parallel"
+path = "tests/pipe_parallel.dg"
+
+[[test]]
+name = "rival_flags"
+path = "tests/rival_flags.dg"
+
+[[test]]
+name = "route_assertions"
+path = "tests/route_assertions.dg"
+
+[[test]]
+name = "scheduler_memory_bound"
+path = "tests/scheduler_memory_bound.dg"
+
+[[test]]
+name = "size_invariants"
+path = "tests/size_invariants.dg"
+
+[[test]]
+name = "smallfile_pins"
+path = "tests/smallfile_pins.dg"
+
+[[test]]
+name = "startup_cost"
+path = "tests/startup_cost.dg"
+
+[[test]]
+name = "streaming_api_is_honest"
+path = "tests/streaming_api_is_honest.dg"
+
+[[test]]
+name = "symbol_canary"
+path = "tests/symbol_canary.dg"
+
+[[test]]
+name = "t1_mmap_route"
+path = "tests/t1_mmap_route.dg"
+
+[[test]]
+name = "t4_pins"
+path = "tests/t4_pins.dg"
+
+[[test]]
+name = "thread_byte_parity"
+path = "tests/thread_byte_parity.dg"
+
+[[example]]
+name = "blockcensus"
+path = "examples/blockcensus.dg"
+
+[[example]]
+name = "blockspans"
+path = "examples/blockspans.dg"
+
+[[example]]
+name = "chunkgrid"
+path = "examples/chunkgrid.dg"
+
+[[example]]
+name = "d64_decode_wall"
+path = "examples/d64_decode_wall.dg"
+
+[[example]]
+name = "divergence_accounting"
+path = "examples/divergence_accounting.dg"
+
+[[example]]
+name = "dump_fixtures"
+path = "examples/dump_fixtures.dg"
+
+[[example]]
+name = "fingerprint_tool"
+path = "examples/fingerprint_tool.dg"
+
+[[example]]
+name = "h2h"
+path = "examples/h2h.dg"
+
+[[example]]
+name = "holdout_gen"
+path = "examples/holdout_gen.dg"
+
+[[example]]
+name = "ir_runner"
+path = "examples/ir_runner.dg"
+
+[[example]]
+name = "ldx_divergence"
+path = "examples/ldx_divergence.dg"
+
+[[example]]
+name = "ldx_good_match_probe"
+path = "examples/ldx_good_match_probe.dg"
+
+[[example]]
+name = "ldx_l1_probe"
+path = "examples/ldx_l1_probe.dg"
+
+[[example]]
+name = "ldxdump"
+path = "examples/ldxdump.dg"
+
+[[example]]
+name = "ldxloop"
+path = "examples/ldxloop.dg"
+
+[[example]]
+name = "proposer_recall"
+path = "examples/proposer_recall.dg"
+
+[[example]]
+name = "surface_probe"
+path = "examples/surface_probe.dg"

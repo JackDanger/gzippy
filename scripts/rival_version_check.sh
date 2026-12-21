@@ -79,7 +79,7 @@ if [ "${#covered_arr[@]}" -eq 0 ]; then
 fi
 
 # rival-name -> "CLI:version-flag". The REAL prober invocations, kept in
-# lock-step with examples/fingerprint_tool.rs (rival_commands / pin-rivals):
+# lock-step with examples/fingerprint_tool.dg (rival_commands / pin-rivals):
 # gzip and pigz answer `--version`; libdeflate-gzip has no --version and
 # answers `-V`.
 probespec() {

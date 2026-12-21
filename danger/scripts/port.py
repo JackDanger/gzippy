@@ -43,7 +43,7 @@ def main():
     changed = 0
     for directory, _, files in os.walk(os.path.join(output, "src")):
         for name in files:
-            if name.endswith(".rs"):
+            if name.endswith((".dg", ".rs")):
                 path = os.path.join(directory, name)
                 text = open(path, encoding="utf-8").read()
                 new = rewrite_cfgs(text, arguments.archless)

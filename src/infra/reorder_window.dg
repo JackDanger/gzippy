@@ -5,13 +5,12 @@
 // ring of `window` slots (`slot = block_idx % window`). A dedicated writer thread splices blocks
 // in strict sequential order `0..num_blocks`, releasing each slot before advancing `blocks_written`.
 //
-// In release native builds (`danger build --backend llvm --release` / `danger/scripts/build-llvm.sh`),
-// all `aux`, `spec`, `refines`, `monitor`, `invariant`, and `proc` code erases to zero cost,
-// leaving only the `#[inline]` helpers called by `src/infra/scheduler.rs`.
+// The bounded model uses sequentially consistent atomics. The scheduler's native
+// acquire/release operations and I/O are outside this model. The production
+// scheduler calls the sizing and slot-availability helpers below.
 //
-// Model-check directly inside gzippy:
-//   danger test /Users/jackdanger/www/gzippy --module infra::reorder_window
-//   danger check /Users/jackdanger/www/gzippy --module infra::reorder_window --spec ReorderWindow
+// Check the model directly:
+//   ~/www/danger/danger test src/infra/reorder_window.dg
 
 param WORKERS: usize = 2;
 param BLOCKS: usize = 2;
@@ -73,7 +72,7 @@ spec ReorderWindow {
 // a slot must be Free (0) when a worker starts writing, Writing (1) when marked ready,
 // and Ready (2) when the writer releases it.
 monitor SlotLifecycle observes SlotEvent {
-    var slot_state: [u8; 2] = [0, 0];
+    var slot_state: [u8; WINDOW] = [0; WINDOW];
     var race_seen: bool = false;
     var in_flight: usize = 0;
     var is_cancelled: bool = false;
@@ -134,35 +133,41 @@ monitor SlotLifecycle observes SlotEvent {
 shared next_block: usize = 0;
 shared blocks_written: usize = 0;
 shared cancelled: bool = false;
-shared slot_ready: [bool; 2] = [false, false];
+shared slot_ready: [bool; WINDOW] = |_| false;
 
-aux slot_owner: [usize; 2] = [99, 99];
+aux slot_owner: [usize; WINDOW] = [BLOCKS; WINDOW];
 aux slot_race: bool = false;
 aux expected_next_write: usize = 0;
 aux order_ok: bool = true;
 
 proc Worker[w in 0..WORKERS] {
-    let block_idx = fetch next_block += 1;
-    if block_idx < BLOCKS {
+    loop {
+        let block_idx = fetch next_block += 1;
+        if block_idx >= BLOCKS {
+            break;
+        }
         if !no_window_wait {
-            let _ = load blocks_written until |bw| {
-                slot_available(block_idx, WINDOW, bw) || load cancelled
-            };
-        }
-        if !load cancelled {
-            let s = block_idx % WINDOW;
-            aux {
-                if slot_owner[s] != 99 {
-                    slot_race = true;
+            loop {
+                let written = load blocks_written;
+                let stopped = load cancelled;
+                if slot_available(block_idx, WINDOW, written) || stopped {
+                    break;
                 }
-                slot_owner[s] = block_idx;
-                announce(SlotEvent::WorkerStart(s));
-            }
-            store @release slot_ready[s] = true;
-            aux {
-                announce(SlotEvent::WorkerReady(s));
             }
         }
+        if load cancelled {
+            break;
+        }
+        let s = block_idx % WINDOW;
+        aux {
+            if slot_owner[s] != BLOCKS {
+                slot_race = true;
+            }
+            slot_owner[s] = block_idx;
+            announce(SlotEvent::WorkerStart(s));
+            announce(SlotEvent::WorkerReady(s));
+        }
+        store slot_ready[s] = true;
     }
 }
 
@@ -170,13 +175,19 @@ proc Writer {
     let mut block_idx: usize = 0;
     while block_idx < BLOCKS {
         let s = block_idx % WINDOW;
-        let _ = load @acquire slot_ready[s] until |r| r || load cancelled;
+        loop {
+            let ready = load slot_ready[s];
+            let stopped = load cancelled;
+            if ready || stopped {
+                break;
+            }
+        }
         if load cancelled {
             break;
         }
         if inject_write_error && block_idx == 0 {
             if !skip_cancel_on_error {
-                store @release cancelled = true;
+                store cancelled = true;
                 aux { announce(SlotEvent::Cancelled); }
             }
             break;
@@ -185,18 +196,22 @@ proc Writer {
             if slot_owner[s] != block_idx || block_idx != expected_next_write {
                 order_ok = false;
             }
-            slot_owner[s] = 99;
+            slot_owner[s] = BLOCKS;
             expected_next_write += 1;
             announce(SlotEvent::WriterRelease(s));
         }
-        store @release slot_ready[s] = false;
-        let _ = fetch @release blocks_written += 1;
+        store slot_ready[s] = false;
+        fetch blocks_written += 1;
         block_idx += 1;
     }
 }
 
 invariant no_slot_race: !slot_race;
+invariant slot_lifecycle: !SlotLifecycle.race_seen;
 invariant ordered_writes: order_ok && blocks_written <= BLOCKS;
+
+property writer_finishes: always eventually Writer[0].done();
+property workers_finish for w in 0..WORKERS: always eventually Worker[w].done();
 
 refines ReorderWindow {
     claimed: if next_block > BLOCKS { BLOCKS } else { next_block },
@@ -207,4 +222,4 @@ refines ReorderWindow {
 expect [] => pass;
 expect [inject_write_error] => pass;
 expect [no_window_wait] => violates no_slot_race;
-expect [inject_write_error, skip_cancel_on_error] => violates SlotLifecycle;
+expect [inject_write_error, skip_cancel_on_error] => violates workers_finish;

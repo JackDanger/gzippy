@@ -123,25 +123,6 @@ A single laptop number for feel: 211 MB of logs on an M4, 0.07 s on
 Run your own files.
 `man gzippy-tuning` has the knobs.
 
-## Analyze
-
-```bash
-gzippy --analyze FILE
-```
-
-Entropy. LZ77 coverage. Match histograms. A byte canvas. A verdict.
-
-```
-$ gzippy --analyze Cargo.lock
-  entropy    [██████▄   ]   5.22/8   MEDIUM
-  LZ77 cover [█████████ ]   89.7%    EXTREME
-  matches    4.42K  avg length 8.8 B  avg back-distance 8.1 KB
-  est. gzip  [█▅        ]  ~16% of raw
-```
-
-(One block, abridged — real output adds a banner, canvas, legends and
-histograms.)
-
 ## As a library
 
 ```toml

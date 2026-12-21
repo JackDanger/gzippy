@@ -65,7 +65,7 @@ echo "Box: $BOX ($BOX_ARCH)"
 set_threshold() {
   local num=$1
   local den=$2
-  local src="$ROOT/src/decompress/parallel/stored_split.rs"
+  local src="$ROOT/src/decompress/parallel/stored_split.dg"
   
   echo "Setting threshold to ${num}/${den} ($(( num * 100 / den ))%)"
   
@@ -86,7 +86,7 @@ set_threshold() {
 
 # Function to restore original threshold
 restore_threshold() {
-  local src="$ROOT/src/decompress/parallel/stored_split.rs"
+  local src="$ROOT/src/decompress/parallel/stored_split.dg"
   echo "Restoring original threshold (1/2 = 50%)"
   set_threshold 1 2
 }
@@ -113,7 +113,7 @@ measure_threshold() {
   # Copy modified source to guest
   echo "Copying source to guest..."
   timeout 120 scp $SCP_J \
-    "$ROOT/src/decompress/parallel/stored_split.rs" \
+    "$ROOT/src/decompress/parallel/stored_split.dg" \
     "$GUEST_USER@$GUEST:$GUEST_SRC/src/decompress/parallel/" || {
     echo "Failed to copy source to guest"
     exit 1

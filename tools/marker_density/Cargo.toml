@@ -6,7 +6,7 @@ description = "Kill-test: measure marker fraction vs output offset for window-ab
 
 [[bin]]
 name = "gzippy-marker-density"
-path = "src/main.rs"
+path = "src/main.dg"
 
 [dependencies]
 gzippy = { path = "../..", features = ["pure-rust-inflate"] }

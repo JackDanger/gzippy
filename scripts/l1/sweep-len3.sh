@@ -51,7 +51,7 @@
 # usually contention, not a hang.
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
-F=src/compress/deflate/matchfinder/ht.rs
+F=src/compress/deflate/matchfinder/ht.dg
 ORIG=$(grep -oE 'pub const HT_MAX_LEN3_OFFSET: u32 = [0-9]+;' "$F") || exit 1
 echo "original: $ORIG"
 trap 'sed -i "" "s/pub const HT_MAX_LEN3_OFFSET: u32 = [0-9]*;/$ORIG/" "$F"; echo "restored: $ORIG"' EXIT

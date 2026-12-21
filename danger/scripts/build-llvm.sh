@@ -45,14 +45,14 @@ compile() {
 compile cfg_if "$("$here/locked-source.sh" cfg-if)/src/lib.rs" 2018
 compile crc32fast "$("$here/locked-source.sh" crc32fast)/src/lib.rs" 2021 --feature crc32fast/std --feature crc32fast/default
 for crate in "$danger"/crates/* "$danger"/stubs/*; do
-  compile "$(basename "$crate")" "$crate/src/lib.rs" 2021
+  compile "$(basename "$crate")" "$crate/src/lib.dg" 2021
 done
 features=()
 for feature in default pure-rust-inflate near-opt-bt-probebudget rpmalloc-caches arena-allocator parallel_sm pure_inflate_decode danger; do
   features+=(--feature "gzippy/$feature")
 done
 version=$(awk -F'"' '/^version = / { print $2; exit }' "$tree/Cargo.toml")
-compile gzippy "$tree/src/main.rs" 2021 "${features[@]}" \
+compile gzippy "$tree/src/main.dg" 2021 "${features[@]}" \
   --env "gzippy/CARGO_PKG_VERSION=$version" --env gzippy/CARGO_PKG_NAME=gzippy --env gzippy/BUILD_FLAVOR=parallel-sm+pure
 
 target=${TARGET:-x86_64}

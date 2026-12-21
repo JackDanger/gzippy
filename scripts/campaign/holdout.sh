@@ -11,7 +11,7 @@
 # The holdout is a third population. Its members are archive TYPES absent from
 # the tuning corpus (tar-of-source, JSONL logs, protobuf TLV, wide CSV, VM image
 # mix, CJK prose, XML feed, FASTA, MIME/base64, Apache log, pointer heap,
-# Markdown), generated from seeds by `examples/holdout_gen.rs` — never stored in
+# Markdown), generated from seeds by `examples/holdout_gen.dg` — never stored in
 # repo as data, byte-identical on every box, and definitionally never tuned on.
 #
 # THE ALARM: a holdout win-rate MATERIALLY BELOW the board win-rate at the same

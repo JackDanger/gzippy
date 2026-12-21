@@ -1,0 +1,178 @@
+//! Parallel single-member decompression (production path).
+//!
+//! Entry: [`single_member::decompress_parallel`] → [`sm_driver::read_parallel_sm`]
+//! → [`chunk_fetcher::drive`] → [`chunk_decode::decode_chunk_with_rapidgzip`].
+//!
+//! # gzippy → rapidgzip ROLE MAP (which gz module ports which rg source)
+//!
+//! Faithful structural port of rapidgzip's chunked single-member decode. Vendor
+//! source: `vendor/rapidgzip/librapidarchive/src/rapidgzip/`. When a gz module "works but looks
+//! structurally off", the cited vendor `file` is the reference.
+//!
+//! Upstream license: rapidgzip is Copyright (c) 2019-2023 Maximilian Knespel,
+//! dual MIT/Apache-2.0, used here under MIT — see `THIRD_PARTY_NOTICES.md`.
+//!
+//! | gzippy module          | rapidgzip counterpart                         |
+//! |------------------------|-----------------------------------------------|
+//! | `single_member`        | `ParallelGzipReader` (entry / orchestration)  |
+//! | `sm_driver`            | `ParallelGzipReader::read*` driver loop       |
+//! | `chunk_fetcher`        | `GzipChunkFetcher` + `BlockFetcher` consumer  |
+//! | `block_fetcher`        | `BlockFetcher` (prefetch/cache coordinator)   |
+//! | `blockfinder_validation` | `blockfinder/{DynamicHuffman,Uncompressed}.hpp` (per-position validators) |
+//! | `gzip_block_finder`    | `GzipBlockFinder.hpp` (offset partitioner)    |
+//! | `async_block_finder`   | `core/BlockFinder<RawFinder>` (BlockFinder.hpp async coordinator) |
+//! | `bit_reader`           | `core/BitReader.hpp` (shared LSB bit reader)  |
+//! | `chunk_decode`         | `GzipChunkFetcher::decodeChunk*` (per-chunk decode driver) |
+//! | `marker_inflate`       | `deflate::Block` (u16 marker-ring decode)     |
+//! | `apply_window`/`replace_markers` | window application / marker resolution |
+//! | `window_map`/`block_map` | `WindowMap` / `BlockMap`                    |
+//! | `huffman_*`/`lut_*`    | `huffman/*` coding tables                      |
+//! | `chunk_data`/`segmented_*` | `ChunkData` + `MarkerReplacement` buffers  |
+//! | `crc32`                | `gzip/crc32.hpp`                              |
+//! | `thread_pool`          | `ThreadPool`                                  |
+//!
+//! ## Multi-member routing
+//!
+//! [`crate::decompress::DecodePath::MultiMemberChunked`] →
+//! [`sm_driver::read_parallel_sm_multi`] walks each member and inflates it with
+//! the full within-member parallel engine (per-member CRC32 + ISIZE verified). It
+//! is the deterministic route for MIXED "GZ" ++ plain concatenations
+//! (`crate::decompress::bgzf::gz_coverage_is_pure`), which the BGZF fast path
+//! would truncate. Plain dominant/few-member distributions stay on the
+//! member-per-worker split (`MultiMemberPar`): routing them to this member-walk
+//! was MEASURED to REGRESS on M1 (per-member pipeline spinup + thread
+//! oversubscription at high T). The located dominant-member plateau needs the
+//! rapidgzip-faithful whole-file-block-finder cross-member port (one pool, one
+//! chunk grid spanning members, vendor `GzipChunk.hpp:468-654`) — the gate-phase
+//! core (see `docs/parallel-decode-architecture.md`, "Multi-member routing").
+
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "apply_window.dg")]
+pub mod apply_window;
+/// The contig clean fast loop's `asm!` kernel
+/// (feature `asm-kernel`, x86_64-only; pure-Rust path always compiled).
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "asm_kernel.dg")]
+pub mod asm_kernel;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "async_block_finder.dg")]
+pub mod async_block_finder;
+#[cfg_attr(not(feature = "danger"), path = "bit_manipulation.dg")]
+pub mod bit_manipulation;
+#[allow(dead_code)] // vendor-faithful rapidgzip port; many items are pending consumer-port
+#[cfg_attr(not(feature = "danger"), path = "bit_reader.dg")]
+pub mod bit_reader;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "block_fetcher.dg")]
+pub mod block_fetcher;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "block_map.dg")]
+pub mod block_map;
+#[cfg_attr(not(feature = "danger"), path = "blockfinder_validation.dg")]
+pub mod blockfinder_validation;
+#[cfg_attr(not(feature = "danger"), path = "cache.dg")]
+pub mod cache;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "chunk_buffer_pool.dg")]
+pub mod chunk_buffer_pool;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "chunk_data.dg")]
+pub mod chunk_data;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "chunk_decode.dg")]
+pub mod chunk_decode;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "chunk_fetcher.dg")]
+pub mod chunk_fetcher;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "chunk_handle.dg")]
+pub mod chunk_handle;
+#[cfg_attr(not(feature = "danger"), path = "compressed_vector.dg")]
+pub mod compressed_vector;
+#[cfg_attr(not(feature = "danger"), path = "crc32.dg")]
+pub mod crc32;
+#[cfg_attr(not(feature = "danger"), path = "error.dg")]
+pub mod error;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "fd_vectored_write.dg")]
+pub mod fd_vectored_write;
+#[cfg_attr(not(feature = "danger"), path = "gzip_block_finder.dg")]
+pub mod gzip_block_finder;
+#[cfg_attr(not(feature = "danger"), path = "gzip_definitions.dg")]
+pub mod gzip_definitions;
+#[cfg_attr(not(feature = "danger"), path = "gzip_format.dg")]
+pub mod gzip_format;
+#[cfg_attr(not(feature = "danger"), path = "huffman_base.dg")]
+pub mod huffman_base;
+#[cfg_attr(not(feature = "danger"), path = "huffman_reversed_bits_cached.dg")]
+pub mod huffman_reversed_bits_cached;
+#[cfg_attr(not(feature = "danger"), path = "huffman_short_bits_cached.dg")]
+pub mod huffman_short_bits_cached;
+#[cfg_attr(not(feature = "danger"), path = "huffman_symbols_per_length.dg")]
+pub mod huffman_symbols_per_length;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "inflate_wrapper.dg")]
+pub mod inflate_wrapper;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "lut_bulk_inflate.dg")]
+pub mod lut_bulk_inflate;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "lut_huffman.dg")]
+pub mod lut_huffman;
+/// Window-absent marker decoder: literal port of `rapidgzip::deflate::Block`
+/// (vendor/.../gzip/deflate.hpp:513-1156) — the u16-marker ring + pre-seeded
+/// marker zone decode loops shared by the unified single-member path. (Formerly
+/// `deflate_block`; renamed to retire the "deflate_block bootstrap" name.)
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "marker_inflate.dg")]
+pub mod marker_inflate;
+#[cfg(all(unix, parallel_sm))]
+#[cfg_attr(not(feature = "danger"), path = "output_writer.dg")]
+pub mod output_writer;
+#[cfg_attr(not(feature = "danger"), path = "prefetcher.dg")]
+pub mod prefetcher;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "replace_markers.dg")]
+pub mod replace_markers;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "rpmalloc_alloc.dg")]
+pub mod rpmalloc_alloc;
+#[cfg_attr(not(feature = "danger"), path = "segmented_buffer.dg")]
+pub mod segmented_buffer;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "segmented_markers.dg")]
+pub mod segmented_markers;
+#[cfg_attr(not(feature = "danger"), path = "single_member.dg")]
+pub mod single_member;
+#[cfg_attr(not(feature = "danger"), path = "sm_cfg.dg")]
+pub mod sm_cfg;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "sm_driver.dg")]
+pub mod sm_driver;
+#[cfg_attr(not(feature = "danger"), path = "statistics.dg")]
+pub mod statistics;
+/// Non-speculative parallel decode for stored-block-dominated (incompressible)
+/// single-member streams. Portable (depends only on crc32 + gzip_format), so it
+/// is NOT cfg-gated; routing to it lives in [`crate::decompress::classify_gzip`].
+#[cfg_attr(not(feature = "danger"), path = "stored_split.dg")]
+pub mod stored_split;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "streamed_results.dg")]
+pub mod streamed_results;
+#[rustfmt::skip]
+#[cfg(all(parallel_sm, feature = "danger"))]
+mod priority_dispatch;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "thread_pool.dg")]
+pub mod thread_pool;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "used_window_symbols.dg")]
+pub mod used_window_symbols;
+#[cfg(parallel_sm)]
+#[cfg_attr(not(feature = "danger"), path = "width_ring.dg")]
+pub mod width_ring;
+#[rustfmt::skip]
+#[cfg(all(parallel_sm, feature = "danger"))]
+mod window_handoff;
+#[cfg_attr(not(feature = "danger"), path = "window_map.dg")]
+pub mod window_map;

@@ -1,0 +1,59 @@
+// Bounded model of priority dispatch in thread_pool.rs. Three jobs are
+// queued, with jobs 0 and 1 in the same priority bucket, ahead of job 2.
+// The queue lock serializes dispatch. Jobs complete outside the lock,
+// so dispatch order does not constrain completion order.
+
+use std::collections::{BTreeMap, VecDeque};
+
+/// Pop the oldest task from the lowest-numbered non-empty priority bucket.
+pub fn first_pending_task<T>(tasks: &mut BTreeMap<i32, VecDeque<T>>) -> Option<T> {
+    for queue in tasks.values_mut() {
+        if let Some(task) = queue.pop_front() {
+            return Some(task);
+        }
+    }
+    None
+}
+
+param JOBS: usize = 3;
+variant reverse_priority;
+variant repeat_dispatch;
+
+shared pending: Mutex<[bool; JOBS]> = [true, true, true];
+shared completed: [usize; JOBS] = |_| 0;
+aux priority_ok: bool = true;
+
+proc Worker[w in 0..JOBS] {
+    let mut job: usize = 0;
+    lock queue = pending {
+        if reverse_priority {
+            job = JOBS - 1;
+            while !queue[job] {
+                job -= 1;
+            }
+        } else {
+            while !queue[job] {
+                job += 1;
+            }
+        }
+        aux {
+            if (job > 0 && queue[0]) || (job > 1 && queue[1]) {
+                priority_ok = false;
+            }
+        }
+        if !repeat_dispatch {
+            queue[job] = false;
+        }
+    }
+    fetch completed[job] += 1;
+}
+
+invariant priority_order: priority_ok;
+invariant completes_at_most_once:
+    completed[0] <= 1 && completed[1] <= 1 && completed[2] <= 1;
+property all_futures_ready:
+    always eventually (completed[0] == 1 && completed[1] == 1 && completed[2] == 1);
+
+expect [] => pass;
+expect [reverse_priority] => violates priority_order;
+expect [repeat_dispatch] => violates completes_at_most_once;

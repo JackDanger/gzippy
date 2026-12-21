@@ -11,7 +11,7 @@ description = "Machine-code analysis lens: disassemble a symbol (x86_64/aarch64)
 
 [[bin]]
 name = "asmlens"
-path = "src/main.rs"
+path = "src/main.dg"
 
 [dependencies]
 capstone = "0.12"

@@ -1,0 +1,60 @@
+// Test infrastructure. All content is cfg(test) only.
+// alloc_counter installs a #[global_allocator] for per-thread allocation counting.
+
+#[macro_use]
+#[cfg_attr(not(feature = "danger"), path = "utils.dg")]
+pub mod utils; // assert_slices_eq! and other test macros
+#[cfg_attr(not(feature = "danger"), path = "alloc_counter.dg")]
+pub mod alloc_counter; // counting allocator — #[global_allocator] in test builds
+
+#[cfg_attr(not(feature = "danger"), path = "datasets.dg")]
+pub mod datasets; // benchmark corpus (silesia, enwik, etc.)
+#[cfg_attr(not(feature = "danger"), path = "fixtures.dg")]
+pub mod fixtures; // generated test fixtures (deterministic random data)
+
+#[cfg_attr(not(feature = "danger"), path = "alloc_budget.dg")]
+pub mod alloc_budget;
+#[cfg_attr(not(feature = "danger"), path = "compress_oracle.dg")]
+pub mod compress_oracle;
+#[cfg_attr(not(feature = "danger"), path = "correctness.dg")]
+pub mod correctness;
+#[cfg_attr(not(feature = "danger"), path = "deflate_encoder_foundation.dg")]
+pub mod deflate_encoder_foundation;
+#[cfg_attr(not(feature = "danger"), path = "deflate_encoder_matches.dg")]
+pub mod deflate_encoder_matches;
+#[cfg_attr(not(feature = "danger"), path = "diff_multi_oracle.dg")]
+pub mod diff_multi_oracle;
+#[cfg_attr(not(feature = "danger"), path = "diff_ratio.dg")]
+pub mod diff_ratio;
+#[cfg_attr(not(feature = "danger"), path = "golden.dg")]
+pub mod golden;
+#[cfg_attr(not(feature = "danger"), path = "index.dg")]
+pub mod index;
+#[cfg_attr(not(feature = "danger"), path = "inflate_fuzz_loop.dg")]
+pub mod inflate_fuzz_loop;
+#[cfg_attr(not(feature = "danger"), path = "inflate_oracle.dg")]
+pub mod inflate_oracle;
+#[cfg_attr(not(feature = "danger"), path = "inflate_proptest.dg")]
+pub mod inflate_proptest;
+#[cfg_attr(not(feature = "danger"), path = "latch_interleave.dg")]
+pub mod latch_interleave;
+#[cfg_attr(not(feature = "danger"), path = "multi_member_chunked.dg")]
+pub mod multi_member_chunked;
+#[cfg_attr(not(feature = "danger"), path = "phantom_eos_probe.dg")]
+pub mod phantom_eos_probe;
+#[cfg_attr(not(feature = "danger"), path = "pure_parallel_encoder.dg")]
+pub mod pure_parallel_encoder;
+#[cfg_attr(not(feature = "danger"), path = "pure_rust_inflate_corpus.dg")]
+pub mod pure_rust_inflate_corpus;
+#[cfg_attr(not(feature = "danger"), path = "resumable_correctness.dg")]
+pub mod resumable_correctness;
+#[cfg_attr(not(feature = "danger"), path = "routing.dg")]
+pub mod routing;
+#[cfg_attr(not(feature = "danger"), path = "seam_crossing.dg")]
+pub mod seam_crossing;
+#[cfg_attr(not(feature = "danger"), path = "selector_byte_transparency.dg")]
+pub mod selector_byte_transparency;
+#[cfg_attr(not(feature = "danger"), path = "three_oracle_diff.dg")]
+pub mod three_oracle_diff;
+#[cfg_attr(not(feature = "danger"), path = "trace_parity.dg")]
+pub mod trace_parity;

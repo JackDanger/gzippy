@@ -6,7 +6,7 @@ description = "Development tool for gzippy - CI monitoring, benchmarking, gap an
 
 [[bin]]
 name = "gzippy-dev"
-path = "src/main.rs"
+path = "src/main.dg"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -17,3 +17,5 @@ manual_range_contains = "allow"
 
 [profile.release]
 opt-level = 2
+
+[workspace]
