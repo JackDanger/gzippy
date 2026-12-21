@@ -133,7 +133,9 @@ fn map_with_tail_pad(file: &File, len: usize) -> std::io::Result<(memmap2::Mmap,
     // `len % page == 0` gives slack_in_last_page == page, but there is no
     // partial page then — the next byte is in a page the file does not own.
     let can_extend = page != 0 && !len.is_multiple_of(page) && slack_in_last_page >= TAIL_PAD;
-    if can_extend {
+    // The Danger mapping exposes file bytes only. Let the encoder decide
+    // whether to allocate padding so stored blocks stay zero-copy.
+    if can_extend && !cfg!(feature = "danger") {
         // SAFETY: same contract as the plain `Mmap::map` below — the file is
         // opened read-only and not mutated concurrently by gzippy. The extra
         // TAIL_PAD bytes lie inside the file's final partial page, which the

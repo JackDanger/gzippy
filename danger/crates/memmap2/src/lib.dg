@@ -15,6 +15,7 @@ pub enum Advice {
 
 pub struct Mmap {
     mapping: Mapping,
+    padded: Option<Vec<u8>>,
     len: usize,
 }
 
@@ -45,13 +46,16 @@ impl Mmap {
 impl Deref for Mmap {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
-        &self.mapping.as_bytes()[..self.len]
+        match &self.padded {
+            Some(bytes) => bytes.as_slice(),
+            None => &self.mapping.as_bytes()[..self.len],
+        }
     }
 }
 
 impl AsRef<[u8]> for Mmap {
     fn as_ref(&self) -> &[u8] {
-        &self.mapping.as_bytes()[..self.len]
+        self.deref()
     }
 }
 
@@ -75,11 +79,28 @@ impl MmapOptions {
         if !metadata.is_file() {
             return Err(io::Error::from_raw_os_error(NO_SUCH_DEVICE));
         }
-        if self.len.is_some_and(|len| len as u64 > metadata.len()) {
-            return Err(io::Error::from_raw_os_error(INVALID_ARGUMENT));
-        }
-        let mapping = fs::map_file(file.try_clone()?)?;
+        let mapping = fs::map_file(file.try_clone()?).map_err(|error| {
+            if error.kind() == io::ErrorKind::PermissionDenied {
+                io::Error::from_raw_os_error(13)
+            } else {
+                error
+            }
+        })?;
         let len = self.len.unwrap_or(mapping.len());
-        Ok(Mmap { mapping, len })
+        // Linux zero-fills the unused part of the last page. Mapping exposes
+        // only file bytes, so never extend its borrowed slice past EOF.
+        let padded = if len > mapping.len() {
+            let slack = (4096 - mapping.len() % 4096) % 4096;
+            if len - mapping.len() > slack {
+                return Err(io::Error::from_raw_os_error(INVALID_ARGUMENT));
+            }
+            let mut bytes = Vec::with_capacity(len);
+            bytes.extend_from_slice(mapping.as_bytes());
+            bytes.resize(len, 0);
+            Some(bytes)
+        } else {
+            None
+        };
+        Ok(Mmap { mapping, padded, len })
     }
 }
