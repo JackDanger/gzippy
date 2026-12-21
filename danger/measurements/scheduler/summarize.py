@@ -10,6 +10,7 @@ from statistics import median
 CASES = {"two-blocks", "many-blocks", "compress-1", "compress-6", "decompress"}
 PAIR_BUILDS = {"rustc", "rattle", "previous-llvm", "danger-llvm"}
 MATCHED_BUILDS = {"rustc", "rustc-v3", "rattle", "danger-llvm"}
+DIRECT_BUILDS = MATCHED_BUILDS | {"no-asm"}
 OFFSET_BUILDS = MATCHED_BUILDS | {"previous-llvm"}
 STREAMS = {"silesia-alt", "logs", "mixed", "floats", "columnar"}
 
@@ -98,5 +99,7 @@ if __name__ == "__main__":
     summarize("narrow", 20, "previous-llvm", "danger-llvm", OFFSET_BUILDS)
     summarize("narrow", 20, "rustc", "danger-llvm", OFFSET_BUILDS)
     summarize("streams", 10, "previous-llvm", "danger-llvm", OFFSET_BUILDS, STREAMS)
+    summarize("direct-run", 20, "rustc", "danger-llvm", DIRECT_BUILDS)
+    summarize("direct-streams", 10, "rustc", "danger-llvm", DIRECT_BUILDS, STREAMS)
     counters("pair-perf", PAIR_BUILDS)
     counters("narrow-perf", OFFSET_BUILDS)

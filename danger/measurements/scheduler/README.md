@@ -59,7 +59,42 @@ inputs, so the shipped build retains the original cap.
 
 ## How the compilers compare
 
-### The current x86-64 comparison
+### Direct CLI builds
+
+On eight AMD EPYC 7282 cores, Danger LLVM took **6.5% less time at
+level 1**, **3.1% more at level 6** and **27.6% less to decode** the
+reference file than default rustc. Those are ratios of column medians.
+Level 1 won 14 of 20 paired rounds. The median within-round change was
+−3.5%. The reference decode won every round, including against CPU-tuned
+rustc. A second encoding of the same input split its wins evenly against
+default rustc.
+
+| [20 rotating rounds](direct-run.csv), median ms | rustc | rustc x86-64-v3 | Rattle O3 | Danger LLVM | LLVM without assembly kernel |
+|---|---:|---:|---:|---:|---:|
+| Two blocks, level 1 | 13.12 | 13.95 | 12.83 | 12.22 | 12.01 |
+| Many small blocks, level 1 | 108.78 | 108.44 | 106.49 | 110.60 | 109.82 |
+| Full input, level 1 | 425.38 | 416.90 | 410.89 | 397.88 | 406.73 |
+| Full input, level 6 | 874.68 | 877.44 | 1,155.68 | 901.75 | 904.09 |
+| Decode gzip level 6 | 260.64 | 215.12 | 209.93 | 188.82 | 183.00 |
+
+| [10 rotating rounds](direct-streams.csv) per decode, median ms | rustc | rustc x86-64-v3 | Rattle O3 | Danger LLVM | LLVM without assembly kernel |
+|---|---:|---:|---:|---:|---:|
+| Other Silesia encoding | 165.67 | 164.11 | 204.77 | 164.01 | 170.55 |
+| NASA HTTP logs | 204.84 | 198.90 | 453.89 | 202.13 | 218.68 |
+| Mixed files | 255.85 | 259.16 | 335.86 | 273.30 | 243.84 |
+| Model weights | 75.21 | 79.56 | 125.50 | 78.77 | 72.67 |
+| Airline data, Parquet | 593.38 | 594.41 | 711.85 | 671.23 | 678.53 |
+
+The first four builds used the same gzippy source and the project's
+build scripts. The [Danger CLI](https://github.com/JackDanger/danger/commit/e88bc9d9)
+read the [port configuration](../../../Cargo.toml) for Rattle and LLVM.
+Those two builds use local substitutes for some dependencies and run
+unproved. Rustc uses the original dependencies. The Rattle runtime
+can choose portable paths at CPU feature checks. The last column uses
+the earlier generated tree with the same LLVM emitter and `asm_kernel`
+disabled. Every build produced the same output bytes per workload.
+
+### Isolating the compiler change
 
 One change in [Danger LLVM](https://github.com/JackDanger/danger/commit/5c9657ef)
 cut the median time to decode the reference stream from **399.28 to 189.23 ms**.
@@ -227,8 +262,15 @@ above, and a 211,968,000-byte Silesia tar file. The raw SHA-256 is
 The `gzip -n -6` reference SHA-256 is
 `9e439362410f115fef11cfbd09bd5a046dfe3c9158462c262618897c87f3eeb3`.
 
-For the compiler tests, use the [Linux build commands](../../README.md#building-with-rattle-on-linux).
-The x86-64 builds retain architecture-specific Rust but leave `asm_kernel` off.
+For `direct-run.csv` and `direct-streams.csv`, follow the
+[direct build commands](../../README.md#build-directly-with-danger-on-linux)
+at [761d2b26](https://github.com/JackDanger/gzippy/commit/761d2b26).
+Use `cargo build --release --locked --bin gzippy` for each rustc control.
+Keep each executable under a separate name. Pass the extra control as
+`no-asm=...` to the harness, using the generated LLVM build below.
+
+For the other compiler tests, use the [Linux build commands](../../README.md#building-with-rattle-on-linux).
+Those x86-64 builds retain architecture-specific Rust but leave `asm_kernel` off.
 For the portable tests, add `--archless` to `port.py` for every compiler.
 The generated Cargo tree uses the original crates. Rattle and LLVM use
 the port's replacements, with the `danger` feature enabled and `--unproved`.
