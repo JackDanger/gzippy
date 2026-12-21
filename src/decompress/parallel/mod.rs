@@ -117,10 +117,20 @@ pub mod statistics;
 pub mod stored_split;
 #[cfg(parallel_sm)]
 pub mod streamed_results;
+// The corresponding Danger models use the same helpers as the decoder.
+#[cfg(parallel_sm)]
+#[path = "completion_state.dg"]
+mod completion;
+#[cfg(parallel_sm)]
+#[path = "buckets.dg"]
+mod priority_dispatch;
 #[cfg(parallel_sm)]
 pub mod thread_pool;
 #[cfg(parallel_sm)]
 pub mod used_window_symbols;
 #[cfg(parallel_sm)]
 pub mod width_ring;
+#[cfg(parallel_sm)]
+#[path = "handoff.dg"]
+mod window_handoff;
 pub mod window_map;

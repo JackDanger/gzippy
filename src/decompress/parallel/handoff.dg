@@ -1,0 +1,6 @@
+//! A speculative decode may start after its search partition. The publisher
+//! keys the dictionary by that precise bit offset, even when both keys exist.
+#[inline]
+pub fn predecessor_key(_partition_seed: usize, decode_start: usize) -> usize {
+    decode_start
+}

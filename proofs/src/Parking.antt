@@ -1,0 +1,73 @@
+from std.Bool use Bool, false, true, true≢false
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- One slot before the writer's reset. Register is the writer's strong
+-- compare-exchange. Finish is the publisher's swap. They are ordered on
+-- this atomic. Pause covers timeouts, spurious wakes and stale tokens.
+pub data Phase : Type 0 where
+    writing : Phase
+    waiting : Phase
+    ready : Phase
+
+pub data Event : Type 0 where
+    register : Event
+    finish : Event
+    pause : Event
+
+abbrev pub step : Event → Phase → Phase
+step register writing = waiting
+step register waiting = waiting
+step register ready = ready
+step finish s = ready
+step pause s = s
+
+abbrev pub notify : Phase → Bool
+notify writing = false
+notify waiting = true
+notify ready = false
+
+abbrev pub readable : Phase → Bool
+readable writing = false
+readable waiting = false
+readable ready = true
+
+abbrev pub run : List Event → Phase → Phase
+run [] s = s
+run (e ∷ rest) s = run rest (step e s)
+
+abbrev pub published : List Event → Bool
+published [] = false
+published (finish ∷ rest) = true
+published (register ∷ rest) = published rest
+published (pause ∷ rest) = published rest
+
+pub stable_until_reset : (events : List Event) → run events ready ≡ ready
+stable_until_reset [] = refl
+stable_until_reset (finish ∷ rest) = stable_until_reset rest
+stable_until_reset (register ∷ rest) = stable_until_reset rest
+stable_until_reset (pause ∷ rest) = stable_until_reset rest
+
+pub no_spurious_read : (events : List Event) (s : Phase) →
+    readable s ≡ false → readable (run events s) ≡ published events
+no_spurious_read [] s unseen = unseen
+no_spurious_read (finish ∷ rest) s unseen = rw (stable_until_reset rest) refl
+no_spurious_read (pause ∷ rest) s unseen = no_spurious_read rest s unseen
+no_spurious_read (register ∷ rest) writing unseen = no_spurious_read rest waiting refl
+no_spurious_read (register ∷ rest) waiting unseen = no_spurious_read rest waiting refl
+no_spurious_read (register ∷ rest) ready unseen = absurd (true≢false unseen)
+
+-- A publisher that wins needs no notification. Registration observes
+-- READY without overwriting it and a later recheck still sees READY.
+pub publisher_first : (rest : List Event) →
+    readable (run (finish ∷ register ∷ rest) writing) ≡ true
+publisher_first rest = rw (stable_until_reset rest) refl
+
+-- However many pauses occur between registration and the first finish,
+-- the swap still sees a waiting writer. An unpark before park leaves a token.
+pub writer_first : (rest : List Event) → published rest ≡ false →
+    notify (run (register ∷ rest) writing) ≡ true
+writer_first [] absent = refl
+writer_first (register ∷ rest) absent = writer_first rest absent
+writer_first (pause ∷ rest) absent = writer_first rest absent
+writer_first (finish ∷ rest) absent = absurd (true≢false absent)

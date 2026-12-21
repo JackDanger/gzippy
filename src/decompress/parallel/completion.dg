@@ -1,0 +1,66 @@
+// The decoder snapshots generation zero before a nonblocking pump. Each
+// consumer then checks the generation and registers under the same lock
+// that a producer uses after sending its result. 'notified' represents
+// wake-all for the consumers already waiting. No timeout rescues a lost wake.
+#[path = "completion_state.dg"]
+mod state;
+pub use self::state::Completion;
+
+variant skip_recheck;
+variant forget_wake;
+variant announce_before_send;
+
+shared gate: Mutex<Completion> = Completion::default();
+shared ready: bool = false;
+shared notified: bool = false;
+aux premature: bool = false;
+
+proc Consumer[i in 0..2] {
+    let mut park: bool = false;
+    lock entry = gate {
+        if skip_recheck {
+            let snapshot: u64 = entry.generation;
+            park = entry.register(snapshot);
+        } else {
+            park = entry.register(0);
+        }
+    }
+    if park {
+        let woke = load notified until |v| v;
+        lock entry = gate {
+            entry.leave();
+        }
+    }
+    let sent = load ready;
+    aux {
+        if !sent {
+            premature = true;
+        }
+    }
+}
+
+proc Worker {
+    if !announce_before_send {
+        store ready = true;
+    }
+    let mut wake: bool = false;
+    lock entry = gate {
+        wake = entry.complete();
+    }
+    if wake && !forget_wake {
+        store notified = true;
+    }
+    if announce_before_send {
+        store ready = true;
+    }
+}
+
+invariant result_before_return: !premature;
+property no_lost_wake for i in 0..2: always eventually Consumer[i].done();
+
+expect [] => pass;
+// A parked consumer has no enabled action. Without the production
+// timeout the missing notification is a terminal deadlock.
+expect [skip_recheck] => deadlock;
+expect [forget_wake] => deadlock;
+expect [announce_before_send] => violates result_before_return;

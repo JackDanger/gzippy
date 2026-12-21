@@ -1,0 +1,30 @@
+//! The scheduling decisions shared by the compressor and reorder_window.dg.
+//! The caller keeps ownership of the atomics and the byte buffers.
+
+pub const SPINS_BEFORE_YIELD: u32 = 64;
+
+/// A block has exactly one owner. No other worker can help with that block.
+#[inline]
+pub fn useful_workers(requested: usize, blocks: usize) -> usize {
+    requested.max(1).min(blocks)
+}
+
+/// Two spare slots let compressors work ahead of the ordered writer.
+#[inline]
+pub fn reorder_window_for(num_threads: usize, num_blocks: usize) -> usize {
+    num_threads.saturating_add(2).min(num_blocks)
+}
+
+/// For a reused slot, its last occupant must be in the written prefix.
+/// Subtract once from the fixed ticket, outside the polling loop.
+#[inline]
+pub fn slot_available(block: usize, window: usize, written: usize) -> bool {
+    block < window || block - window < written
+}
+
+/// Only the writer publishes progress, in increasing ticket order.
+/// A valid index is strictly below the number of blocks, so this fits.
+#[inline]
+pub fn released_count(block: usize) -> usize {
+    block + 1
+}

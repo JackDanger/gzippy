@@ -1,0 +1,215 @@
+// Bounded reorder-window coordination for gzippy's pigz-style parallel compression scheduler
+// (`src/infra/scheduler.rs`).
+//
+// N worker threads claim blocks via `next_block` and write compressed output into a reusable
+// ring of `window` slots (`slot = block_idx % window`). A dedicated writer thread splices blocks
+// in strict sequential order `0..num_blocks`, publishing the completed ticket to that slot.
+// `blocks_written` is an observation for the spec. No worker polls it.
+//
+// The bounded model uses sequentially consistent atomics. The scheduler's native
+// acquire/release operations and I/O are outside this model. The production
+// scheduler calls the same helper functions from ring.dg that we call here.
+//
+// Check the model directly:
+//   danger test src/infra/reorder_window.dg
+
+param WORKERS: usize = 2;
+param BLOCKS: usize = 2;
+param WINDOW: usize = 1;
+
+variant no_window_wait;
+variant inject_write_error;
+variant skip_cancel_on_error;
+
+#[path = "ring.dg"]
+mod ring;
+pub use self::ring::{released_count, reorder_window_for, slot_available, useful_workers, SPINS_BEFORE_YIELD};
+
+#[derive(Clone, Copy)]
+enum SlotEvent {
+    WorkerStart(usize),
+    WorkerReady(usize),
+    WriterRelease(usize),
+    Cancelled,
+}
+
+// Abstract TLA+ specification of the ordered block pipeline.
+spec ReorderWindow {
+    var claimed: usize = 0;
+    var written: usize = 0;
+    var cancelled: bool = false;
+
+    fair action claim_block() when claimed < BLOCKS {
+        claimed += 1;
+    }
+
+    fair action write_block() when !cancelled && written < claimed {
+        written += 1;
+    }
+
+    action cancel() when !cancelled && written < BLOCKS {
+        cancelled = true;
+    }
+
+    invariant ordered: written <= claimed && claimed <= BLOCKS;
+    property finishes: eventually (written == BLOCKS || cancelled);
+}
+
+// P-style monitor checking per-slot single-writer/single-reader discipline:
+// a slot must be Free (0) when a worker starts writing, Writing (1) when marked ready,
+// and Ready (2) when the writer releases it.
+monitor SlotLifecycle observes SlotEvent {
+    var slot_state: [u8; WINDOW] = [0; WINDOW];
+    var race_seen: bool = false;
+    var in_flight: usize = 0;
+    var is_cancelled: bool = false;
+
+    start state Idle {
+        on SlotEvent::WorkerStart(s) => {
+            if slot_state[s] != 0 {
+                race_seen = true;
+            }
+            slot_state[s] = 1;
+            in_flight += 1;
+            if !is_cancelled {
+                goto Active;
+            }
+        }
+        on SlotEvent::WorkerReady(s) => {
+            if slot_state[s] != 1 {
+                race_seen = true;
+            }
+            slot_state[s] = 2;
+        }
+        on SlotEvent::Cancelled => {
+            is_cancelled = true;
+        }
+    }
+
+    hot state Active {
+        on SlotEvent::WorkerStart(s) => {
+            if slot_state[s] != 0 {
+                race_seen = true;
+            }
+            slot_state[s] = 1;
+            in_flight += 1;
+        }
+        on SlotEvent::WorkerReady(s) => {
+            if slot_state[s] != 1 {
+                race_seen = true;
+            }
+            slot_state[s] = 2;
+        }
+        on SlotEvent::WriterRelease(s) => {
+            if slot_state[s] != 2 {
+                race_seen = true;
+            }
+            slot_state[s] = 0;
+            in_flight -= 1;
+            if in_flight == 0 {
+                goto Idle;
+            }
+        }
+        on SlotEvent::Cancelled => {
+            is_cancelled = true;
+            goto Idle;
+        }
+    }
+}
+
+shared next_block: usize = 0;
+shared blocks_written: usize = 0;
+shared released: [usize; WINDOW] = |_| 0;
+shared cancelled: bool = false;
+shared slot_ready: [bool; WINDOW] = |_| false;
+
+aux slot_owner: [usize; WINDOW] = [BLOCKS; WINDOW];
+aux slot_race: bool = false;
+aux expected_next_write: usize = 0;
+aux order_ok: bool = true;
+
+proc Worker[w in 0..WORKERS] {
+    loop {
+        let block_idx = fetch next_block += 1;
+        if block_idx >= BLOCKS {
+            break;
+        }
+        let s = block_idx % WINDOW;
+        if !no_window_wait {
+            loop {
+                let written = load released[s];
+                let stopped = load cancelled;
+                if slot_available(block_idx, WINDOW, written) || stopped {
+                    break;
+                }
+            }
+        }
+        if load cancelled {
+            break;
+        }
+        aux {
+            if slot_owner[s] != BLOCKS {
+                slot_race = true;
+            }
+            slot_owner[s] = block_idx;
+            announce(SlotEvent::WorkerStart(s));
+            announce(SlotEvent::WorkerReady(s));
+        }
+        store slot_ready[s] = true;
+    }
+}
+
+proc Writer {
+    let mut block_idx: usize = 0;
+    while block_idx < BLOCKS {
+        let s = block_idx % WINDOW;
+        loop {
+            let ready = load slot_ready[s];
+            let stopped = load cancelled;
+            if ready || stopped {
+                break;
+            }
+        }
+        if load cancelled {
+            break;
+        }
+        if inject_write_error && block_idx == 0 {
+            if !skip_cancel_on_error {
+                store cancelled = true;
+                aux { announce(SlotEvent::Cancelled); }
+            }
+            break;
+        }
+        aux {
+            if slot_owner[s] != block_idx || block_idx != expected_next_write {
+                order_ok = false;
+            }
+            slot_owner[s] = BLOCKS;
+            expected_next_write += 1;
+            announce(SlotEvent::WriterRelease(s));
+        }
+        store slot_ready[s] = false;
+        store released[s] = released_count(block_idx);
+        store blocks_written = released_count(block_idx);
+        block_idx += 1;
+    }
+}
+
+invariant no_slot_race: !slot_race;
+invariant slot_lifecycle: !SlotLifecycle.race_seen;
+invariant ordered_writes: order_ok && blocks_written <= BLOCKS;
+invariant release_after_splice: blocks_written <= expected_next_write;
+
+property writer_finishes: always eventually Writer[0].done();
+property workers_finish for w in 0..WORKERS: always eventually Worker[w].done();
+
+refines ReorderWindow {
+    claimed: if next_block > BLOCKS { BLOCKS } else { next_block },
+    written: blocks_written,
+    cancelled: cancelled,
+}
+
+expect [] => pass;
+expect [inject_write_error] => pass;
+expect [no_window_wait] => violates no_slot_race;
+expect [inject_write_error, skip_cancel_on_error] => violates workers_finish;

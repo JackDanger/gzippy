@@ -25,19 +25,15 @@
 //!   existing dependency; matches the Linux `sched_setaffinity` semantics
 //!   the C++ uses).
 //!
-//! The semantics — on-demand worker spawn until `m_threadCount` is reached,
-//! priority dispatch via `BTreeMap`'s ordered keys, `notify_one` per
-//! submission, `notify_all` on shutdown, `m_idleThreadCount` gating the
-//! spawn decision — mirror ThreadPool.hpp exactly. See the per-method
-//! comments below for the precise line correspondence.
+//! Workers start on demand up to the pool limit. A worker tries to pop a
+//! task before it registers as idle. Both that decision and submission hold
+//! the queue mutex, so only an idle worker needs a notification.
 //!
-//! Wiring
-//! ------
-//! This commit lands the standalone module with unit tests. Wiring it into
-//! [`crate::decompress::parallel::chunk_fetcher`] (the gzippy equivalent of
-//! rapidgzip's `BS::thread_pool` consumer) is a follow-up commit because
-//! that rewires the existing mpsc worker loop.
+//! The single-member decoder in `chunk_fetcher.rs` uses this pool.
+//! See `priority_dispatch.dg` and `completion.dg` for the schedules checked.
 
+use super::completion::Completion;
+use super::priority_dispatch::first_pending_task;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -207,7 +203,7 @@ pub struct ThreadPool {
     /// Incremented under `shared` lock in `submit` (paired with the
     /// `push_back`), decremented in `worker_main` when a worker pops a
     /// task. It is ONLY a hint for the pre-park busy-spin — the
-    /// authoritative wait predicate remains `has_unprocessed_tasks` under
+    /// authoritative check remains the attempt to pop a task under
     /// the mutex, so a stale read here can never cause a lost wakeup
     /// (a false-positive makes a worker acquire the lock, find nothing,
     /// and park; a task push always happens-before the condvar notify).
@@ -215,15 +211,15 @@ pub struct ThreadPool {
     pending_tasks: Arc<AtomicUsize>,
     /// EVENT-DRIVEN CONSUMER WAKEUP (no rapidgzip counterpart — rg's consumer
     /// blocks on `std::future` directly; ours blocks on an mpsc `Receiver`).
-    /// A monotonic generation counter bumped + `notify_all`'d AFTER every task
-    /// body returns — at which point the task's result is already in its oneshot
-    /// channel (`submit`'s `tx.send(task())`). The single-pass in-order consumer,
+    /// A generation counter advanced AFTER every task
+    /// body returns. Registered sleepers are notified only after sending
+    /// the result (`tx.send(task())`). The single-pass in-order consumer,
     /// while waiting for the NEXT chunk it needs, blocks on this condvar (with a
     /// 1 ms fallback) instead of polling `recv_timeout(1ms)`, so it wakes
     /// IMMEDIATELY when any worker frees up and re-advances the prefetch horizon
     /// at ~0 latency. Byte-transparent: only changes WHEN
     /// the consumer wakes to pump/re-check, never what it decodes.
-    task_completed: Arc<(Mutex<u64>, Condvar)>,
+    task_completed: Arc<(Mutex<Completion>, Condvar)>,
     /// `m_threads` (ThreadPool.hpp:247). `JoiningThread` becomes a
     /// `JoinHandle` we explicitly join in `stop()`. Wrapped in `Mutex`
     /// so the `&self`-callable `submit` can push freshly spawned
@@ -251,7 +247,7 @@ impl ThreadPool {
             })),
             ping_workers: Arc::new(Condvar::new()),
             pending_tasks: Arc::new(AtomicUsize::new(0)),
-            task_completed: Arc::new((Mutex::new(0), Condvar::new())),
+            task_completed: Arc::new((Mutex::new(Completion::default()), Condvar::new())),
             threads: Mutex::new(Vec::with_capacity(thread_count)),
         }
     }
@@ -259,14 +255,14 @@ impl ThreadPool {
     /// Current task-completion generation (see [`ThreadPool::task_completed`]).
     /// A consumer snapshots this BEFORE its non-blocking `try_recv` + prefetch
     /// pump, then hands it to [`wait_for_completion`](Self::wait_for_completion);
-    /// because the counter is monotonic, a completion that lands during the pump
-    /// makes the subsequent wait return immediately — no lost wakeup.
+    /// a generation change during the pump makes the next wait return
+    /// immediately, assuming fewer than 2^64 completions between checks.
     pub fn completion_gen(&self) -> u64 {
-        *self
-            .task_completed
+        self.task_completed
             .0
             .lock()
             .expect("task_completed poisoned")
+            .generation
     }
 
     /// Block until the completion generation advances past `last_seen` or
@@ -277,11 +273,15 @@ impl ThreadPool {
     /// no extra wakeup cost when there is nothing completing.
     pub fn wait_for_completion(&self, last_seen: u64, timeout: std::time::Duration) -> u64 {
         let (lock, cv) = &*self.task_completed;
-        let guard = lock.lock().expect("task_completed poisoned");
-        let (guard, _) = cv
-            .wait_timeout_while(guard, timeout, |g| *g == last_seen)
+        let mut guard = lock.lock().expect("task_completed poisoned");
+        if !guard.register(last_seen) {
+            return guard.generation;
+        }
+        let (mut guard, _) = cv
+            .wait_timeout_while(guard, timeout, |g| g.generation == last_seen)
             .expect("task_completed poisoned during wait");
-        *guard
+        guard.leave();
+        guard.generation
     }
 
     /// Convenience constructor using [`available_cores`] and an empty
@@ -347,7 +347,7 @@ impl ThreadPool {
     ///    onto `m_tasks[priority]` (ThreadPool.hpp:151-155).
     /// 4. Spawn a worker if room and no idle workers
     ///    (ThreadPool.hpp:157-159).
-    /// 5. `m_pingWorkers.notify_one()` (ThreadPool.hpp:161).
+    /// 5. Wake one worker if any are parked (ThreadPool.hpp:161).
     pub fn submit<F, T>(&self, task: F, priority: i32) -> Future<T>
     where
         F: FnOnce() -> T + Send + 'static,
@@ -379,26 +379,21 @@ impl ThreadPool {
                 .entry(priority)
                 .or_default()
                 .push_back(packaged);
-            // Publish the queue-depth hint for the worker pre-park spin.
-            // Under the lock (paired with push_back) so it is consistent
-            // with has_unprocessed_tasks; workers read it Relaxed while
-            // spinning. See `pending_tasks` field doc for the no-lost-
-            // wakeup argument.
-            self.pending_tasks.fetch_add(1, Ordering::Relaxed);
+            // Both updates to the spin hint run under the queue lock.
+            // Lock-free readers only use it to stop spinning earlier.
+            let depth = self.pending_tasks.load(Ordering::Relaxed);
+            self.pending_tasks.store(depth + 1, Ordering::Relaxed);
 
             // (m_threads.size() < m_threadCount) && (m_idleThreadCount == 0)
-            // (ThreadPool.hpp:157). Spawn while holding `shared` (and `threads`
-            // inside `spawn_thread`) so concurrent `submit()` calls cannot
-            // overspawn past `thread_count` or race with `stop()`.
-            if shared.running && self.idle_thread_count.load(Ordering::Acquire) == 0 {
+            // Keep the spawn decision and the capacity check serialized
+            // with both submit and stop. A spinning worker checks the
+            // queue under this same lock before it can register as idle.
+            let parked = self.idle_thread_count.load(Ordering::Acquire);
+            if shared.running && parked == 0 {
                 self.spawn_thread_if_below_capacity();
+            } else if parked != 0 {
+                self.ping_workers.notify_one();
             }
-
-            // m_pingWorkers.notify_one() (ThreadPool.hpp:161). The C++
-            // call sits *inside* the locked region, holding the mutex
-            // across the notify; we match that to preserve the ordering
-            // guarantee on the wait predicate.
-            self.ping_workers.notify_one();
         }
 
         future
@@ -494,7 +489,7 @@ fn worker_main(
     idle: Arc<AtomicUsize>,
     running: Arc<AtomicBool>,
     pending: Arc<AtomicUsize>,
-    task_completed: Arc<(Mutex<u64>, Condvar)>,
+    task_completed: Arc<(Mutex<Completion>, Condvar)>,
     pin: Option<u32>,
 ) {
     let spin_us = pool_spin_us();
@@ -522,8 +517,8 @@ fn worker_main(
         // through to the condvar park. This keeps the core warm so the
         // `ondemand` governor holds the clock (closes the AMD-Zen2 mid-T
         // loss). Correctness: this only DELAYS parking; the authoritative
-        // wait predicate is still `has_unprocessed_tasks` under the mutex
-        // in `wait_while` below, so a task queued during (or after) the
+        // check is still the pop under the mutex below, so a task
+        // queued during (or after) the
         // spin is never missed. Adaptive by construction: the loop bails
         // the instant `pending > 0`, so in the throughput-saturated case
         // (a task is essentially always queued) it spins ~zero — it only
@@ -542,73 +537,34 @@ fn worker_main(
         }
         let mut guard = shared.lock().expect("ThreadPool mutex poisoned");
 
-        // ++m_idleThreadCount (ThreadPool.hpp:205) — must happen under
-        // the lock so that submit()'s "spawn if zero idle" decision and
-        // this increment cannot interleave.
-        idle.fetch_add(1, Ordering::AcqRel);
-
-        // m_pingWorkers.wait(tasksLock, [this] () { return hasUnprocessedTasks() || !m_threadPoolRunning; });
-        // (ThreadPool.hpp:206).
-        guard = cv
-            .wait_while(guard, |s| s.running && !has_unprocessed_tasks(&s.tasks))
-            .expect("ThreadPool mutex poisoned during condvar wait");
-
-        // --m_idleThreadCount (ThreadPool.hpp:207).
-        idle.fetch_sub(1, Ordering::AcqRel);
-
-        // if (!m_threadPoolRunning) break; (ThreadPool.hpp:209-211).
-        if !guard.running {
-            break;
-        }
-
-        // std::find_if for the first non-empty priority bucket
-        // (ThreadPool.hpp:213-214). BTreeMap iterates in ascending key
-        // order, matching std::map.
-        let task = first_pending_task(&mut guard.tasks);
+        // The pop is the wait predicate. Never traverse the priority
+        // buckets twice or register an idle worker for an available job.
+        let task = loop {
+            if !guard.running {
+                return;
+            }
+            if let Some(task) = first_pending_task(&mut guard.tasks) {
+                let depth = pending.load(Ordering::Relaxed);
+                pending.store(depth - 1, Ordering::Relaxed);
+                break task;
+            }
+            idle.fetch_add(1, Ordering::AcqRel);
+            guard = cv
+                .wait(guard)
+                .expect("ThreadPool mutex poisoned during condvar wait");
+            idle.fetch_sub(1, Ordering::AcqRel);
+        };
         drop(guard);
 
-        if let Some(t) = task {
-            // Popped one task — retire its queue-depth hint (paired with
-            // the fetch_add in `submit`). Only on Some, so the counter
-            // can never underflow.
-            pending.fetch_sub(1, Ordering::Relaxed);
-            // task() (ThreadPool.hpp:219) — isolate task panics so workers stay
-            // alive and the caller's Future observes a closed channel.
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(t));
-            // EVENT-DRIVEN CONSUMER WAKEUP (see `ThreadPool::task_completed`).
-            // The task body has returned, so its result is already in its
-            // oneshot channel (`submit`'s `tx.send(task())` ran inside `t()`);
-            // bump the generation + wake any consumer blocked waiting for the
-            // next chunk so it re-checks + re-advances the prefetch horizon at
-            // ~0 latency instead of on a fixed 1ms poll tick.
-            let (lock, cv) = &*task_completed;
-            {
-                let mut g = lock.lock().expect("task_completed poisoned");
-                *g = g.wrapping_add(1);
-            }
+        // A task either sends its result or drops the sender during a
+        // panic. Publish completion after either event and keep the worker.
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(task));
+        let (lock, cv) = &*task_completed;
+        let notify = lock.lock().expect("task_completed poisoned").complete();
+        if notify {
             cv.notify_all();
         }
-        // No task: loop and re-wait. This can happen if another worker
-        // raced us to the front of the queue; the C++ has the same
-        // tolerance (the `if (nonEmptyTasks != m_tasks.end())` gate at
-        // ThreadPool.hpp:215).
     }
-}
-
-/// Mirror of `bool hasUnprocessedTasks() const` (ThreadPool.hpp:188-193).
-fn has_unprocessed_tasks(tasks: &BTreeMap<i32, std::collections::VecDeque<Task>>) -> bool {
-    tasks.values().any(|q| !q.is_empty())
-}
-
-/// Pop the front task from the lowest-priority non-empty bucket.
-/// Mirror of ThreadPool.hpp:213-218.
-fn first_pending_task(tasks: &mut BTreeMap<i32, std::collections::VecDeque<Task>>) -> Option<Task> {
-    for queue in tasks.values_mut() {
-        if let Some(t) = queue.pop_front() {
-            return Some(t);
-        }
-    }
-    None
 }
 
 #[cfg(test)]
@@ -805,6 +761,62 @@ mod tests {
             start.elapsed() < Duration::from_secs(5),
             "wait must not consume the fallback when gen already advanced"
         );
+    }
+
+    #[test]
+    fn completion_only_notifies_registered_consumers() {
+        let mut gate = Completion::default();
+        gate.generation = u64::MAX;
+        assert!(!gate.complete());
+        assert_eq!(gate.generation, 0);
+        assert!(!gate.register(u64::MAX));
+        assert!(gate.register(0));
+        assert!(gate.register(0));
+        gate.leave();
+        assert!(gate.complete());
+        gate.leave();
+        assert!(!gate.complete());
+
+        let pool = ThreadPool::new(1, ThreadPinning::new());
+        assert_eq!(pool.wait_for_completion(0, Duration::ZERO), 0);
+        assert_eq!(pool.task_completed.0.lock().unwrap().registered(), 0);
+    }
+
+    #[test]
+    fn a_single_completion_wakes_every_registered_consumer() {
+        let pool = ThreadPool::new(1, ThreadPinning::new());
+        thread::scope(|scope| {
+            let (tx, rx) = mpsc::channel();
+            let pool = &pool;
+            for _ in 0..3 {
+                let tx = tx.clone();
+                scope.spawn(move || {
+                    let gen = pool.wait_for_completion(0, Duration::from_secs(10));
+                    tx.send(gen).unwrap();
+                });
+            }
+            let deadline = std::time::Instant::now() + Duration::from_secs(5);
+            while pool.task_completed.0.lock().unwrap().registered() != 3 {
+                assert!(std::time::Instant::now() < deadline);
+                thread::yield_now();
+            }
+            pool.submit(|| (), 0).wait().unwrap();
+            for _ in 0..3 {
+                assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), 1);
+            }
+            assert_eq!(pool.task_completed.0.lock().unwrap().registered(), 0);
+        });
+    }
+
+    #[test]
+    fn queue_skips_empty_buckets_and_preserves_fifo_ties() {
+        let mut tasks = BTreeMap::new();
+        for (priority, jobs) in [(-10, vec![]), (2, vec![5, 8]), (9, vec![3])] {
+            tasks.insert(priority, std::collections::VecDeque::from(jobs));
+        }
+        for expected in [Some(5), Some(8), Some(3), None] {
+            assert_eq!(first_pending_task(&mut tasks), expected);
+        }
     }
 
     #[test]

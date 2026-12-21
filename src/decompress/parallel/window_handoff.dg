@@ -1,0 +1,50 @@
+// Bounded model of the exact-key predecessor lookup in chunk_fetcher.rs.
+// A range-speculative chunk starts decoding later than its partition seed.
+// Both keys may have published windows. The single marker in this model
+// represents a reference to the first byte of the predecessor window.
+
+#[path = "handoff.dg"]
+mod handoff;
+pub use self::handoff::predecessor_key;
+
+param SEED: usize = 0;
+param DECODE_START: usize = 1;
+param MARKER: usize = 32768;
+param EXPECTED_BYTE: usize = 73;
+
+variant use_partition_seed;
+variant publish_marker;
+
+shared windows: [usize; 2] = |key| if key == SEED { 42 } else { MARKER };
+shared output: usize = MARKER;
+shared ready: bool = false;
+
+proc Predecessor {
+    store windows[DECODE_START] = EXPECTED_BYTE;
+}
+
+proc Resolve {
+    let key: usize = if use_partition_seed { SEED } else { predecessor_key(SEED, DECODE_START) };
+    let byte = load windows[key] until |value| value < MARKER;
+    if !publish_marker {
+        store output = byte;
+    }
+    store ready = true;
+}
+
+proc Writer {
+    let published = load ready until |value| value;
+    let byte = load output;
+    if published {
+        aux {
+            assert!(byte < MARKER, "unresolved marker reached the writer");
+        }
+    }
+}
+
+invariant correct_window: output == MARKER || output == EXPECTED_BYTE;
+property writer_finishes: always eventually Writer[0].done();
+
+expect [] => pass;
+expect [use_partition_seed] => violates correct_window;
+expect [publish_marker] => assertion;

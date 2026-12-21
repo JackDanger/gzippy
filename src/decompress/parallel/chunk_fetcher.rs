@@ -1271,7 +1271,7 @@ fn consumer_loop<W: std::io::Write>(
         // Vendor GzipChunkFetcher.hpp:334-349 — `get(*nextBlockOffset)` then
         // `postProcessChunk`, then `setEncodedOffset(*nextBlockOffset)`.
         // Re-anchor happens in `drain_one_pending` after post-process returns.
-        let handoff_bit = decode_start;
+        let handoff_bit = super::window_handoff::predecessor_key(partition_offset, decode_start);
 
         // Vendor GzipChunkFetcher.hpp:350-355 — EOF mid-decode
         // (`encodedSizeInBits == 0`).
@@ -2009,9 +2009,14 @@ fn confirmed_predecessor_window(
 /// prefetches `encoded_offset_bits` stays at the partition seed while the
 /// predecessor window is keyed at the worker's decode start
 /// (`max_acceptable_start_bit` == vendor `offset.second`).
+/// The bounded model in `window_handoff.dg` covers the case where both
+/// offsets have a published window.
 #[cfg(parallel_sm)]
 fn chunk_consumer_handoff_bit(chunk: &ChunkData) -> usize {
-    chunk.max_acceptable_start_bit
+    super::window_handoff::predecessor_key(
+        chunk.encoded_offset_bits,
+        chunk.max_acceptable_start_bit,
+    )
 }
 
 /// Marker chunks eligible for prefetch post-process (vendor
@@ -2023,7 +2028,7 @@ fn chunk_may_resolve_markers_early(chunk: &ChunkData, window_map: &WindowMap) ->
     if chunk.has_been_post_processed(false) {
         return false;
     }
-    window_map.get(chunk_consumer_handoff_bit(chunk)).is_some()
+    window_map.contains(chunk_consumer_handoff_bit(chunk))
 }
 
 /// Vendor `queueChunkForPostProcessing` footer empty-window branch
