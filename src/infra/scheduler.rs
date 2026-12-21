@@ -30,6 +30,14 @@ fn is_debug_enabled() -> bool {
 /// It depends on workers, never input length. Two spare slots leave the worker
 /// holding the next ordered block able to publish it, so the writer cannot be
 /// starved by a full ring.
+///
+/// Under the `danger` feature, this and `slot_available` come from `src/infra/reorder_window.dg`,
+/// whose bounded-ring protocol is model-checked exhaustively against `spec ReorderWindow` and
+/// `monitor SlotLifecycle` while erasing to zero overhead in release builds.
+#[cfg(feature = "danger")]
+pub use crate::infra::reorder_window::reorder_window_for;
+
+#[cfg(not(feature = "danger"))]
 #[inline]
 pub fn reorder_window_for(num_threads: usize, num_blocks: usize) -> usize {
     // `saturating_add`: this is public infrastructure; a caller may pass an
@@ -49,7 +57,17 @@ pub struct BlockSlot {
     meta: UnsafeCell<ChunkMeta>,
 }
 
+#[cfg(feature = "danger")]
+use crate::infra::reorder_window::{slot_available, SPINS_BEFORE_YIELD};
+
+#[cfg(not(feature = "danger"))]
 const SPINS_BEFORE_YIELD: u32 = 64;
+
+#[cfg(not(feature = "danger"))]
+#[inline]
+fn slot_available(block_idx: usize, window: usize, blocks_written: usize) -> bool {
+    block_idx < window || block_idx.saturating_sub(blocks_written) < window
+}
 
 /// Wait for a worker to publish an ordered slot.
 ///
@@ -88,7 +106,7 @@ fn wait_for_ring_space(
     }
 
     let mut spins = 0;
-    while block_idx.saturating_sub(blocks_written.load(Ordering::Acquire)) >= window {
+    while !slot_available(block_idx, window, blocks_written.load(Ordering::Acquire)) {
         if cancelled.load(Ordering::Acquire) {
             return false;
         }
